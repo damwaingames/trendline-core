@@ -63,7 +63,7 @@ static bool usable(const double *weight_kg, const double *kcal, size_t days,
     bool weighed = false;
     for (size_t day = 0; day < days; day++) {
         if (!isnan(weight_kg[day])) {
-            if (!(0 < weight_kg[day] && weight_kg[day] < 700)) {
+            if (!between(0, weight_kg[day], MAX_KG)) {
                 return false;
             }
             weighed = true;

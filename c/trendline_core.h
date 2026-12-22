@@ -217,4 +217,71 @@ int tl_eats_more_unlogged(int first_day, const double *unlogged_kcal,
                           const int *given_since, size_t given, int start, int since,
                           int *mention);
 
+/* How body fat was measured. */
+enum {
+    TL_METHOD_DEXA = 1,
+    TL_METHOD_EYE = 2,
+    TL_METHOD_SCALE = 3,
+};
+
+struct tl_lean {
+    /* Lean mass now, and the share of weight lost or gained that's lean, from 0 to 1.
+       They go through the low end of the reading, then the high one, and for each of
+       them, the low end of lean_loss, then the high one. */
+    double lean_kg[4];
+    double lean_share[4];
+    /* The least and the most of lean_kg, and halfway between those. */
+    double range_kg[2];
+    double middle_kg;
+    /* The reading it was worked out from. For a scale's average, used_day is today. */
+    double used_range[2];
+    int used_day;
+    int used_method;
+};
+
+/* Lean mass now, from the newest DEXA or estimate by eye, and how much their weight has
+   changed since. If those are from the same day, the DEXA is used. If there aren't any
+   and use_scale is 1, it's from the average of their scale's readings over the 7 days
+   up to today. There isn't enough to go on without any of those.
+
+   trend_kg is from tl_follow. It starts on first_day, and there has to be at least one
+   day. lean_loss is the least and the most of any weight lost or gained that's assumed
+   to be lean, as a %. Days are as they are for tl_week_due.
+
+   reading_* are for each body fat reading, in any order. reading_method is one of
+   TL_METHOD_*. reading_low and reading_high are the ends of its range, as a %, and the
+   reading is ignored if either is NaN. Every % is above 0 and under 100. reading_scale
+   says which scale it's from, as a number of your choice, and only readings that match
+   scale are used. NaN never matches, so a scale with no name needs a number too. */
+int tl_lean_mass(int first_day, const double *trend_kg, size_t days, int today,
+                 const double lean_loss[2], int use_scale, double scale,
+                 const int *reading_day, const int *reading_method,
+                 const double *reading_scale, const double *reading_low,
+                 const double *reading_high, size_t readings, struct tl_lean *lean);
+
+/* Each goal as a weight in kg: the goal weight, the goal BMI, then the goal body fat.
+   The body fat goal is a range, and the others have the same number in low_kg and
+   high_kg. A goal that isn't set, or can't be worked out, is NaN in both. There isn't
+   enough to go on if they all are. milestone is 1 for a weight or BMI goal if there's a
+   body fat goal too.
+
+   weight_kg is the trend now, and lean_kg and lean_share are from tl_lean_mass, or all
+   NaN if there's no lean mass yet. goal_weight_kg is under 700, and height_cm under
+   500. goal_body_fat is the least and the most, as a %: both under 100, or both NaN.
+   All of the goals and the height are above 0. */
+int tl_goals(double weight_kg, double goal_weight_kg, double goal_bmi, double height_cm,
+             const double goal_body_fat[2], const double lean_kg[4],
+             const double lean_share[4], double low_kg[3], double high_kg[3],
+             int milestone[3]);
+
+/* Grams a day. Carbs get what's left of kcal after protein and fat, or 0 if that's
+   less.
+
+   per_kg is the kg that protein and fat go by: middle_kg from tl_lean_mass, or else
+   the first number in low_kg from tl_goals that isn't NaN. protein is the least and the
+   most a day for each of those kg, above 0, and fat_floor is the least fat, at least 0.
+   None of them can be missing or infinite. */
+int tl_macros(double kcal, double per_kg, const double protein[2], double fat_floor,
+              double protein_g[2], double *fat_g, double carbs_g[2]);
+
 #endif

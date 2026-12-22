@@ -1,31 +1,5 @@
-#include <limits.h>
-
 #include "bytes.h"
 #include "trendline_core.h"
-
-static const int UNTOUCHED = -12345;
-
-/* Usually one near the middle, or else extreme or anything at all. */
-static int whole(struct bytes *bytes, int middle, int spread) {
-    static const int extremes[] = {0,          -1,      1,          INT_MAX,
-                                   INT_MIN,    3000000, -3000000,   3000001,
-                                   1000000000, 7,       -1000000000};
-    uint8_t kind;
-    take(bytes, &kind, sizeof kind);
-    if (kind < 16) {
-        return extremes[kind % (sizeof extremes / sizeof *extremes)];
-    }
-    if (kind < 18) {
-        int any;
-        take(bytes, &any, sizeof any);
-        return any;
-    }
-    uint16_t share;
-    take(bytes, &share, sizeof share);
-    return middle - spread + share % (2 * spread + 1);
-}
-
-static int day(struct bytes *bytes) { return whole(bytes, 20458, 60); }
 
 static int phase(struct bytes *bytes) {
     uint8_t kind;
@@ -43,23 +17,6 @@ static void extras(struct bytes *bytes, double extra[7]) {
     }
 }
 
-/* Lists are exactly the right size, so that going past the end is caught. */
-static double *doubles(struct bytes *bytes, size_t count, double usual) {
-    double *list = malloc(count * sizeof *list);
-    for (size_t i = 0; i < count; i++) {
-        list[i] = number(bytes, usual);
-    }
-    return list;
-}
-
-static int *wholes(struct bytes *bytes, size_t count, int (*next)(struct bytes *)) {
-    int *list = malloc(count * sizeof *list);
-    for (size_t i = 0; i < count; i++) {
-        list[i] = next(bytes);
-    }
-    return list;
-}
-
 static int by_date(const void *one, const void *other) {
     int first = *(const int *)one, second = *(const int *)other;
     return (first > second) - (first < second);
@@ -73,12 +30,6 @@ static int *dates(struct bytes *bytes, size_t count) {
 }
 
 static int target(struct bytes *bytes) { return whole(bytes, 2200, 800); }
-
-static size_t some(struct bytes *bytes, size_t most) {
-    uint8_t count;
-    take(bytes, &count, sizeof count);
-    return count % (most + 1);
-}
 
 /* Rounding each day can move the week's total by half a calorie a day. */
 static void check_average(const int days[7], int kcal) {

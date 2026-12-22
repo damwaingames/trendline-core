@@ -10,4 +10,5 @@ mkdir -p dist
     -Wl,--export=tl_formula_tdee -Wl,--export=tl_follow \
     -Wl,--export=tl_split -Wl,--export=tl_week_due -Wl,--export=tl_plan_week \
     -Wl,--export=tl_weeks_cutting -Wl,--export=tl_eats_more_unlogged \
+    -Wl,--export=tl_lean_mass -Wl,--export=tl_goals -Wl,--export=tl_macros \
     c/*.c -o dist/trendline_core.wasm

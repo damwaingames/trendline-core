@@ -17,6 +17,10 @@ export const TL_LIMIT_RESULTS = 2;
 export const TL_LIMIT_TOO_FAST = 3;
 export const TL_LIMIT_FLOOR = 4;
 
+export const TL_METHOD_DEXA = 1;
+export const TL_METHOD_EYE = 2;
+export const TL_METHOD_SCALE = 3;
+
 export const TL_ASK_SD = 4;
 export const TL_ASK_KCAL = 10000;
 
@@ -38,6 +42,9 @@ export type Limit =
   | typeof TL_LIMIT_RESULTS
   | typeof TL_LIMIT_TOO_FAST
   | typeof TL_LIMIT_FLOOR;
+
+export type Method =
+  typeof TL_METHOD_DEXA | typeof TL_METHOD_EYE | typeof TL_METHOD_SCALE;
 
 /** NaN is anything that's missing. */
 export interface FormulaInputs {
@@ -157,6 +164,64 @@ export interface EatsMoreInputs {
   since: number;
 }
 
+/**
+ * NaN is a missing end of a reading's range, or a reading from no scale. NaN never
+ * matches, so a scale with no name needs a number too.
+ */
+export interface LeanMassInputs {
+  first_day: number;
+  trend_kg: ArrayLike<number>;
+  today: number;
+  lean_loss: ArrayLike<number>;
+  use_scale: boolean;
+  scale: number;
+  reading_day: ArrayLike<number>;
+  reading_method: ArrayLike<Method>;
+  reading_scale: ArrayLike<number>;
+  reading_low: ArrayLike<number>;
+  reading_high: ArrayLike<number>;
+}
+
+export interface LeanMass {
+  lean_kg: number[];
+  lean_share: number[];
+  range_kg: number[];
+  middle_kg: number;
+  used_day: number;
+  used_method: Method;
+  used_range: number[];
+}
+
+/** NaN is anything that's missing, apart from weight_kg. */
+export interface GoalsInputs {
+  weight_kg: number;
+  goal_weight_kg: number;
+  goal_bmi: number;
+  height_cm: number;
+  goal_body_fat: ArrayLike<number>;
+  lean_kg: ArrayLike<number>;
+  lean_share: ArrayLike<number>;
+}
+
+export interface Goals {
+  low_kg: number[];
+  high_kg: number[];
+  milestone: boolean[];
+}
+
+export interface MacrosInputs {
+  kcal: number;
+  per_kg: number;
+  protein: ArrayLike<number>;
+  fat_floor: number;
+}
+
+export interface Macros {
+  protein_g: number[];
+  fat_g: number;
+  carbs_g: number[];
+}
+
 export interface TrendlineCore {
   /**
    * null if there isn't enough to go on. Throws a RangeError for bad input, or a
@@ -204,6 +269,28 @@ export interface TrendlineCore {
    * stops at the last weigh-in, so it's NaN after that. given_start has to be in date order.
    */
   tl_eats_more_unlogged(given: EatsMoreInputs): boolean;
+
+  /**
+   * Lean mass now, from the newest DEXA or estimate by eye, or else the scale's average.
+   * null without any of those. trend_kg is from tl_follow. Percentages are above 0 and
+   * under 100, but lean_share is from 0 to 1.
+   */
+  tl_lean_mass(given: LeanMassInputs): LeanMass | null;
+
+  /**
+   * The goal weight, the goal BMI, then the goal body fat, each as a range of weights.
+   * null if there aren't any. weight_kg is the trend now. lean_kg and lean_share are from
+   * tl_lean_mass, or all NaN if there's no lean mass yet. milestone is for a weight or
+   * BMI goal when there's a body fat goal too.
+   */
+  tl_goals(given: GoalsInputs): Goals | null;
+
+  /**
+   * Grams a day. per_kg is middle_kg from tl_lean_mass, or else the first number in low_kg
+   * from tl_goals that isn't NaN. protein is the least and the most a day for each of those
+   * kg, and fat_floor is the least fat.
+   */
+  tl_macros(given: MacrosInputs): Macros;
 }
 
 type Input = number | Float64Array | Int32Array | null;
@@ -429,6 +516,82 @@ export async function load(wasm: WebAssembly.Module): Promise<TrendlineCore> {
         mention,
       );
       return mention[0] === 1;
+    },
+
+    tl_lean_mass(given) {
+      const { first_day, trend_kg, today, lean_loss, use_scale, scale } = given;
+      const { reading_day, reading_method } = given;
+      const { reading_scale, reading_low, reading_high } = given;
+      // tl_lean in C is 13 doubles, then 2 ints.
+      const lean = new Float64Array(14);
+      const enough = call(
+        "tl_lean_mass",
+        ...wholes({ first_day }),
+        ...doubles(trend_kg.length, { trend_kg }),
+        trend_kg.length,
+        ...wholes({ today }),
+        ...doubles(2, { lean_loss }),
+        Number(use_scale),
+        ...numbers({ scale }),
+        ...ints(reading_day.length, { reading_day, reading_method }),
+        ...doubles(reading_day.length, { reading_scale, reading_low, reading_high }),
+        reading_day.length,
+        lean,
+      );
+      if (!enough) {
+        return null;
+      }
+      const [used_day, used_method] = new Int32Array(lean.buffer, 13 * 8);
+      return {
+        lean_kg: [...lean.subarray(0, 4)],
+        lean_share: [...lean.subarray(4, 8)],
+        range_kg: [...lean.subarray(8, 10)],
+        middle_kg: lean[10],
+        used_day,
+        used_method: used_method as Method,
+        used_range: [...lean.subarray(11, 13)],
+      };
+    },
+
+    tl_goals(given) {
+      const { weight_kg, goal_weight_kg, goal_bmi, height_cm } = given;
+      const { goal_body_fat, lean_kg, lean_share } = given;
+      const low_kg = new Float64Array(3);
+      const high_kg = new Float64Array(3);
+      const milestone = new Int32Array(3);
+      const enough = call(
+        "tl_goals",
+        ...numbers({ weight_kg, goal_weight_kg, goal_bmi, height_cm }),
+        ...doubles(2, { goal_body_fat }),
+        ...doubles(4, { lean_kg, lean_share }),
+        low_kg,
+        high_kg,
+        milestone,
+      );
+      if (!enough) {
+        return null;
+      }
+      return {
+        low_kg: [...low_kg],
+        high_kg: [...high_kg],
+        milestone: Array.from(milestone, (one) => one === 1),
+      };
+    },
+
+    tl_macros({ kcal, per_kg, protein, fat_floor }) {
+      const protein_g = new Float64Array(2);
+      const fat_g = new Float64Array(1);
+      const carbs_g = new Float64Array(2);
+      call(
+        "tl_macros",
+        ...numbers({ kcal, per_kg }),
+        ...doubles(2, { protein }),
+        ...numbers({ fat_floor }),
+        protein_g,
+        fat_g,
+        carbs_g,
+      );
+      return { protein_g: [...protein_g], fat_g: fat_g[0], carbs_g: [...carbs_g] };
     },
   };
 }

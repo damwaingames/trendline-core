@@ -1,19 +1,11 @@
+#include "shared.h"
 #include "trendline_core.h"
 
 #include <math.h>
-#include <stdbool.h>
-
-static bool between(double low, double value, double high) {
-    return low < value && value < high;
-}
-
-static bool missing_or_between(double low, double value, double high) {
-    return isnan(value) || between(low, value, high);
-}
 
 int tl_formula_tdee(double weight_kg, double height_cm, double age, double activity,
                     int formula, double *tdee) {
-    if (!between(0, weight_kg, 700) || !missing_or_between(0, height_cm, 500) ||
+    if (!between(0, weight_kg, MAX_KG) || !missing_or_between(0, height_cm, 500) ||
         !missing_or_between(0, age, INFINITY) ||
         !missing_or_between(0, activity, INFINITY) || formula < TL_FORMULA_NOT_CHOSEN ||
         formula > TL_FORMULA_LOWER) {

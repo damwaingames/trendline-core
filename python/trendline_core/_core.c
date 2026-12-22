@@ -63,29 +63,39 @@ static int read_ints(PyObject *given, void *into) {
     return read_list(given, into, sizeof(int), copy_int);
 }
 
-/* A number for each day of a week. */
-static int read_week(PyObject *given, void *into, size_t size,
-                     int (*read)(PyObject *given, void *into)) {
+static int read_exactly(size_t count, PyObject *given, void *into, size_t size,
+                        int (*read)(PyObject *given, void *into)) {
     struct list list;
     if (!read(given, &list)) {
         return 0;
     }
-    bool whole_week = list.count == 7;
-    if (whole_week) {
-        memcpy(into, list.at, 7 * size);
+    bool right = list.count == count;
+    if (right) {
+        memcpy(into, list.at, count * size);
     } else {
-        PyErr_SetString(PyExc_ValueError, "a week needs 7 numbers");
+        PyErr_Format(PyExc_ValueError, "a list has %zu numbers, not %zu", list.count,
+                     count);
     }
     PyMem_Free(list.at);
-    return whole_week;
+    return right;
 }
 
+/* A number for each day of a week. */
 static int read_week_of_doubles(PyObject *given, void *into) {
-    return read_week(given, into, sizeof(double), read_doubles);
+    return read_exactly(7, given, into, sizeof(double), read_doubles);
 }
 
 static int read_week_of_ints(PyObject *given, void *into) {
-    return read_week(given, into, sizeof(int), read_ints);
+    return read_exactly(7, given, into, sizeof(int), read_ints);
+}
+
+/* A low and a high end. */
+static int read_range(PyObject *given, void *into) {
+    return read_exactly(2, given, into, sizeof(double), read_doubles);
+}
+
+static int read_four(PyObject *given, void *into) {
+    return read_exactly(4, given, into, sizeof(double), read_doubles);
 }
 
 static PyObject *refuse(const char *function) {
@@ -114,14 +124,20 @@ static PyObject *formula_tdee(PyObject *module, PyObject *args, PyObject *kwargs
     return PyFloat_FromDouble(tdee);
 }
 
-/* A list of one field from each day. */
-static PyObject *column(const struct tl_day *found, size_t count, size_t field) {
+static PyObject *from_double(const void *at) {
+    return PyFloat_FromDouble(*(const double *)at);
+}
+
+static PyObject *from_int(const void *at) { return PyLong_FromLong(*(const int *)at); }
+
+static PyObject *from_flag(const void *at) { return PyBool_FromLong(*(const int *)at); }
+
+/* A list of numbers that are `step` bytes apart. */
+static PyObject *new_list(const void *first, size_t count, size_t step,
+                          PyObject *(*convert)(const void *)) {
     PyObject *list = PyList_New((Py_ssize_t)count);
     for (size_t i = 0; list && i < count; i++) {
-        const char *at = (const char *)&found[i] + field;
-        PyObject *value = field == offsetof(struct tl_day, set_aside)
-                              ? PyBool_FromLong(*(const int *)at)
-                              : PyFloat_FromDouble(*(const double *)at);
+        PyObject *value = convert((const char *)first + i * step);
         if (!value) {
             Py_CLEAR(list);
             break;
@@ -129,6 +145,21 @@ static PyObject *column(const struct tl_day *found, size_t count, size_t field) 
         PyList_SetItem(list, (Py_ssize_t)i, value);
     }
     return list;
+}
+
+static PyObject *double_list(const double *numbers, size_t count) {
+    return new_list(numbers, count, sizeof *numbers, from_double);
+}
+
+static PyObject *whole_list(const int *numbers, size_t count) {
+    return new_list(numbers, count, sizeof *numbers, from_int);
+}
+
+/* A list of one field from each day. */
+static PyObject *column(const struct tl_day *found, size_t count, size_t field) {
+    return new_list((const char *)found + field, count, sizeof *found,
+                    field == offsetof(struct tl_day, set_aside) ? from_flag
+                                                                : from_double);
 }
 
 static PyObject *follow(PyObject *module, PyObject *args, PyObject *kwargs) {
@@ -183,20 +214,6 @@ done:
     PyMem_Free(kcal.at);
     PyMem_Free(weight_kg.at);
     return answer;
-}
-
-/* A list of whole numbers. */
-static PyObject *whole_list(const int *numbers, size_t count) {
-    PyObject *list = PyList_New((Py_ssize_t)count);
-    for (size_t i = 0; list && i < count; i++) {
-        PyObject *value = PyLong_FromLong(numbers[i]);
-        if (!value) {
-            Py_CLEAR(list);
-            break;
-        }
-        PyList_SetItem(list, (Py_ssize_t)i, value);
-    }
-    return list;
 }
 
 static PyObject *split(PyObject *module, PyObject *args, PyObject *kwargs) {
@@ -353,6 +370,93 @@ static PyObject *plan_week(PyObject *module, PyObject *args, PyObject *kwargs) {
                                whole_list(plan.days, 7));
 }
 
+static PyObject *lean_mass(PyObject *module, PyObject *args, PyObject *kwargs) {
+    (void)module;
+    static char *names[] = {"first_day",   "trend_kg",       "today",
+                            "lean_loss",   "use_scale",      "scale",
+                            "reading_day", "reading_method", "reading_scale",
+                            "reading_low", "reading_high",   NULL};
+    int first_day, today, use_scale;
+    double lean_loss[2], scale;
+    struct list trend_kg, day, method, from_scale, low, high;
+    if (!PyArg_ParseTupleAndKeywords(
+            args, kwargs, "$O&O&O&O&pdO&O&O&O&O&:tl_lean_mass", names, read_int,
+            &first_day, read_doubles, &trend_kg, read_int, &today, read_range,
+            lean_loss, &use_scale, &scale, read_ints, &day, read_ints, &method,
+            read_doubles, &from_scale, read_doubles, &low, read_doubles, &high)) {
+        return NULL;
+    }
+    int found = TL_REFUSED;
+    struct tl_lean lean;
+    if (method.count == day.count && from_scale.count == day.count &&
+        low.count == day.count && high.count == day.count) {
+        found = tl_lean_mass(first_day, trend_kg.at, trend_kg.count, today, lean_loss,
+                             use_scale, scale, day.at, method.at, from_scale.at, low.at,
+                             high.at, day.count, &lean);
+    }
+    PyMem_Free(high.at);
+    PyMem_Free(low.at);
+    PyMem_Free(from_scale.at);
+    PyMem_Free(method.at);
+    PyMem_Free(day.at);
+    PyMem_Free(trend_kg.at);
+    if (found == TL_REFUSED) {
+        return refuse("tl_lean_mass");
+    }
+    if (found == TL_NOT_ENOUGH) {
+        Py_RETURN_NONE;
+    }
+    return Py_BuildValue("{s:N,s:N,s:N,s:d,s:i,s:i,s:N}", "lean_kg",
+                         double_list(lean.lean_kg, 4), "lean_share",
+                         double_list(lean.lean_share, 4), "range_kg",
+                         double_list(lean.range_kg, 2), "middle_kg", lean.middle_kg,
+                         "used_day", lean.used_day, "used_method", lean.used_method,
+                         "used_range", double_list(lean.used_range, 2));
+}
+
+static PyObject *goals(PyObject *module, PyObject *args, PyObject *kwargs) {
+    (void)module;
+    static char *names[] = {
+        "weight_kg",     "goal_weight_kg", "goal_bmi",   "height_cm",
+        "goal_body_fat", "lean_kg",        "lean_share", NULL};
+    double weight_kg, goal_weight_kg, goal_bmi, height_cm;
+    double goal_body_fat[2], lean_kg[4], lean_share[4], low_kg[3], high_kg[3];
+    int milestone[3];
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "$ddddO&O&O&:tl_goals", names,
+                                     &weight_kg, &goal_weight_kg, &goal_bmi, &height_cm,
+                                     read_range, goal_body_fat, read_four, lean_kg,
+                                     read_four, lean_share)) {
+        return NULL;
+    }
+    int found = tl_goals(weight_kg, goal_weight_kg, goal_bmi, height_cm, goal_body_fat,
+                         lean_kg, lean_share, low_kg, high_kg, milestone);
+    if (found == TL_REFUSED) {
+        return refuse("tl_goals");
+    }
+    if (found == TL_NOT_ENOUGH) {
+        Py_RETURN_NONE;
+    }
+    return Py_BuildValue("{s:N,s:N,s:N}", "low_kg", double_list(low_kg, 3), "high_kg",
+                         double_list(high_kg, 3), "milestone",
+                         new_list(milestone, 3, sizeof *milestone, from_flag));
+}
+
+static PyObject *macros(PyObject *module, PyObject *args, PyObject *kwargs) {
+    (void)module;
+    static char *names[] = {"kcal", "per_kg", "protein", "fat_floor", NULL};
+    double kcal, per_kg, protein[2], fat_floor, protein_g[2], fat_g, carbs_g[2];
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "$ddO&d:tl_macros", names, &kcal,
+                                     &per_kg, read_range, protein, &fat_floor)) {
+        return NULL;
+    }
+    if (tl_macros(kcal, per_kg, protein, fat_floor, protein_g, &fat_g, carbs_g) ==
+        TL_REFUSED) {
+        return refuse("tl_macros");
+    }
+    return Py_BuildValue("{s:N,s:d,s:N}", "protein_g", double_list(protein_g, 2),
+                         "fat_g", fat_g, "carbs_g", double_list(carbs_g, 2));
+}
+
 static PyMethodDef methods[] = {
     {"tl_formula_tdee", (PyCFunction)(void (*)(void))formula_tdee,
      METH_VARARGS | METH_KEYWORDS, NULL},
@@ -360,6 +464,12 @@ static PyMethodDef methods[] = {
      NULL},
     {"tl_eats_more_unlogged", (PyCFunction)(void (*)(void))eats_more_unlogged,
      METH_VARARGS | METH_KEYWORDS, NULL},
+    {"tl_goals", (PyCFunction)(void (*)(void))goals, METH_VARARGS | METH_KEYWORDS,
+     NULL},
+    {"tl_lean_mass", (PyCFunction)(void (*)(void))lean_mass,
+     METH_VARARGS | METH_KEYWORDS, NULL},
+    {"tl_macros", (PyCFunction)(void (*)(void))macros, METH_VARARGS | METH_KEYWORDS,
+     NULL},
     {"tl_plan_week", (PyCFunction)(void (*)(void))plan_week,
      METH_VARARGS | METH_KEYWORDS, NULL},
     {"tl_split", (PyCFunction)(void (*)(void))split, METH_VARARGS | METH_KEYWORDS,
@@ -377,13 +487,23 @@ static const struct {
     const char *name;
     int value;
 } constants[] = {
-    CONSTANT(TL_FORMULA_NOT_CHOSEN), CONSTANT(TL_FORMULA_HIGHER),
-    CONSTANT(TL_FORMULA_MIDWAY),     CONSTANT(TL_FORMULA_LOWER),
-    CONSTANT(TL_PHASE_NOT_CHOSEN),   CONSTANT(TL_PHASE_CUTTING),
-    CONSTANT(TL_PHASE_MAINTENANCE),  CONSTANT(TL_PHASE_BULKING),
-    CONSTANT(TL_LIMIT_NONE),         CONSTANT(TL_LIMIT_CAP),
-    CONSTANT(TL_LIMIT_RESULTS),      CONSTANT(TL_LIMIT_TOO_FAST),
-    CONSTANT(TL_LIMIT_FLOOR),        CONSTANT(TL_ASK_SD),
+    CONSTANT(TL_FORMULA_NOT_CHOSEN),
+    CONSTANT(TL_FORMULA_HIGHER),
+    CONSTANT(TL_FORMULA_MIDWAY),
+    CONSTANT(TL_FORMULA_LOWER),
+    CONSTANT(TL_PHASE_NOT_CHOSEN),
+    CONSTANT(TL_PHASE_CUTTING),
+    CONSTANT(TL_PHASE_MAINTENANCE),
+    CONSTANT(TL_PHASE_BULKING),
+    CONSTANT(TL_LIMIT_NONE),
+    CONSTANT(TL_LIMIT_CAP),
+    CONSTANT(TL_LIMIT_RESULTS),
+    CONSTANT(TL_LIMIT_TOO_FAST),
+    CONSTANT(TL_LIMIT_FLOOR),
+    CONSTANT(TL_METHOD_DEXA),
+    CONSTANT(TL_METHOD_EYE),
+    CONSTANT(TL_METHOD_SCALE),
+    CONSTANT(TL_ASK_SD),
     CONSTANT(TL_ASK_KCAL),
 };
 

@@ -2,7 +2,7 @@
 
 The calculations behind [trendline](https://github.com/damwaingames/trendline-tui): trend weight, TDEE (the calories you burn in a day) and weekly calorie and macro targets. They're in C, so that apps in different languages give the same answers. It works from Python 3.15 or later, and from JavaScript through WebAssembly.
 
-There's no release yet. Seven of its ten functions are written so far: all but `tl_lean_mass`, `tl_goals` and `tl_macros`.
+There's no release yet.
 
 ## Use it
 
@@ -56,7 +56,7 @@ days.trend_kg.at(-1); // 79.78, to 2 decimals
 
 ## Test cases
 
-[`tests/cases.txt`](tests/cases.txt) has made-up inputs for all ten functions, with trendline's answers. Python and JavaScript both have to match them, including which inputs are refused. Each test run lists the functions that aren't written yet.
+[`tests/cases.txt`](tests/cases.txt) has made-up inputs for all ten functions, with trendline's answers. Python and JavaScript both have to match them, including which inputs are refused.
 
 The file is an unchanged copy from trendline-tui at commit [`9d468f2`](https://github.com/damwaingames/trendline-tui/blob/9d468f2bbb612d319ed9dac835689a6759ca3529/tests/cases.txt). Don't edit it here. If it changes there, copy it again and update the commit.
 
