@@ -26,6 +26,22 @@ enum {
 int tl_formula_tdee(double weight_kg, double height_cm, double age, double activity,
                     int formula, double *tdee);
 
+enum {
+    TL_PHASE_NOT_CHOSEN = 0,
+    TL_PHASE_CUTTING = 1,
+    TL_PHASE_MAINTENANCE = 2,
+    TL_PHASE_BULKING = 3,
+};
+
+/* The rule that set a week's target, if it wasn't just the TDEE and the rate. */
+enum {
+    TL_LIMIT_NONE = 0,
+    TL_LIMIT_CAP = 1,
+    TL_LIMIT_RESULTS = 2,
+    TL_LIMIT_TOO_FAST = 3,
+    TL_LIMIT_FLOOR = 4,
+};
+
 /* When to ask before saving an entry, in case it's a typo. TL_ASK_SD is how many
    standard deviations a weigh-in can be from what the trend expected: ask if miss_kg
    squared is more than TL_ASK_SD squared times miss_variance. Made-up people with no
@@ -106,5 +122,99 @@ struct tl_day {
 int tl_follow(const double *weight_kg, const double *kcal, size_t days, double guess,
               const struct tl_settings *settings, size_t *offset, size_t *count,
               struct tl_day *found);
+
+/* The functions below are for a week's calories.
+
+   A day is a whole number, counted from any date, as long as it's always the same one.
+   It can't be more than 3 million either way. extra is how many calories each day of a
+   week gets on top of a plain day, from 0 to a million.
+
+   phase is one of TL_PHASE_*. rate is the % of body weight to lose or gain a week,
+   above 0 and up to 100. calorie_floor is the least to eat on a plain day, above 0 and
+   up to a million. Either is NaN if it isn't set. Targets are whole calories, and can't
+   be more than a billion either way.
+
+   given_* are for each week that already has a target: the day it starts, the target
+   and the phase then. They have to be in date order, with no week twice. */
+
+/* Shares out a week's calories so that they still average kcal a day. */
+int tl_split(int kcal, const double extra[7], int days[7]);
+
+/* A week that already has a target. */
+struct tl_saved_week {
+    /* rate and calorie_floor from when it was given. rate is NaN for maintenance. */
+    double rate;
+    double floor;
+    int start;
+    /* The day its target was given. It's later than start if it was given again partway
+       through. */
+    int since;
+    int kcal;
+    int phase;
+    int days[7];
+};
+
+/* Whether it's time for new targets, and which day their week starts. It's time if the
+   last week is over, or if the phase, rate, floor or extra calories have changed since.
+   It never is if a setting they need is missing, or has_tdee is 0.
+
+   has_tdee is 1 if there's a weigh-in, and either food or a first guess at TDEE. saved
+   is the week that today is in, or else the latest one given, even if it starts after
+   today. It's NULL if there aren't any. extra is for its days.
+
+   start is only written if due is 1. If it's the saved week's start, they're being
+   given again partway through. */
+int tl_week_due(int today, int has_tdee, int phase, double rate, double calorie_floor,
+                const double extra[7], const struct tl_saved_week *saved, int *due,
+                int *start);
+
+struct tl_plan {
+    int target;
+    /* The rule that set it: one of TL_LIMIT_*. */
+    int limit;
+    /* What the target would be without that limit, but with the others. */
+    int without;
+    /* Each day's calories, with its extra ones. */
+    int days[7];
+};
+
+/* A week's target. start is the day the week starts, and extra is for its days.
+
+   trend_kg and food_water_kg are from tl_follow, and tdee is its latest. They start on
+   first_day, as does kcal, and there has to be at least one day. kcal is what was
+   logged, from 0 to a million, or NaN. The weights can't be more than 100,000 either
+   way, or tdee more than 10 million.
+
+   If start is one of given_start, the week is being given again, and replaces is the 7
+   days it had. The days before today keep theirs. Otherwise, replaced is 0. */
+int tl_plan_week(int first_day, const double *trend_kg, const double *food_water_kg,
+                 const double *kcal, size_t days, double tdee, int today, int start,
+                 int phase, double rate, double calorie_floor, const double extra[7],
+                 const int *given_start, const int *given_kcal, const int *given_phase,
+                 size_t given, const int *replaces, size_t replaced,
+                 struct tl_plan *plan);
+
+/* Full weeks of cutting since the last break or other phase, or since the first
+   weigh-in. A break is from break_first to break_last, counting both. They have to be
+   in date order, and none can overlap. */
+int tl_weeks_cutting(int first_weigh_in, const int *break_first, const int *break_last,
+                     size_t breaks, const int *given_start, const int *given_phase,
+                     size_t given, int today, int *weeks);
+
+/* Whether to mention that they seem to eat much more on days they don't log. mention is
+   1 if it looked that way in each of the 4 weeks before since, unless it already did
+   for a target given in the 4 weeks before start.
+
+   unlogged_kcal is from tl_follow, and 0 for a day they logged. kcal is what was
+   logged, from 0 to a million, or NaN. Both start on first_day and carry on to the day
+   before since. tl_follow stops at the last weigh-in, so unlogged_kcal is NaN after
+   that, but food logged since then still counts.
+
+   start and since are for the week to mention it with, and given_since is the day each
+   target was given. */
+int tl_eats_more_unlogged(int first_day, const double *unlogged_kcal,
+                          const double *kcal, size_t days, const int *given_start,
+                          const int *given_since, size_t given, int start, int since,
+                          int *mention);
 
 #endif

@@ -2,7 +2,7 @@
 
 The calculations behind [trendline](https://github.com/damwaingames/trendline-tui): trend weight, TDEE (the calories you burn in a day) and weekly calorie and macro targets. They're in C, so that apps in different languages give the same answers. It works from Python 3.15 or later, and from JavaScript through WebAssembly.
 
-There's no release yet. Only `tl_formula_tdee` and `tl_follow` are written so far, out of ten functions.
+There's no release yet. Seven of its ten functions are written so far: all but `tl_lean_mass`, `tl_goals` and `tl_macros`.
 
 ## Use it
 
@@ -12,7 +12,7 @@ Functions and constants have the same names in every language. [`c/trendline_cor
 | --- | --- | --- | --- |
 | There isn't enough to go on | `None` | `null` | `TL_NOT_ENOUGH` |
 | Bad input, such as a weight of 0 | `ValueError` | `RangeError` | `TL_REFUSED` |
-| Something that isn't a number, such as `null` | `TypeError` | `TypeError` | |
+| Something that isn't a number, such as `null`, or a day or code that isn't whole | `TypeError` | `TypeError` | |
 
 ### Python
 

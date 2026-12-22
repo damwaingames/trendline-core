@@ -7,20 +7,59 @@ import * as library from "trendline-core";
 const wasm = new URL(import.meta.resolve("trendline-core/trendline_core.wasm"));
 const core = await library.load(await WebAssembly.compile(await readFile(wasm)));
 
+/** Single numbers on their own, apart from the ones that are lists. */
+function unpacked(given, ...lists) {
+  return Object.fromEntries(
+    Object.entries(given).map(([name, n]) => [name, lists.includes(name) ? n : n[0]]),
+  );
+}
+
 const ANSWERS = {
   tl_formula_tdee(given) {
-    const single = Object.entries(given).map(([name, [n]]) => [name, n]);
-    const tdee = core.tl_formula_tdee(Object.fromEntries(single));
+    const tdee = core.tl_formula_tdee(unpacked(given));
     return tdee === null ? null : { tdee: [tdee] };
   },
-  tl_follow({ weight_kg, kcal, ...rest }) {
-    const single = Object.entries(rest).map(([name, [n]]) => [name, n]);
-    const found = core.tl_follow({ weight_kg, kcal, ...Object.fromEntries(single) });
+  tl_follow(given) {
+    const found = core.tl_follow(unpacked(given, "weight_kg", "kcal"));
     return {
       ...found,
       offset: [found.offset],
       set_aside: found.set_aside.map(Number),
     };
+  },
+  tl_week_due(given) {
+    const saved = Object.fromEntries(
+      Object.entries(given)
+        .filter(([name]) => name.startsWith("saved_"))
+        .map(([name, n]) => [name.replace("saved_", ""), n]),
+    );
+    const start = core.tl_week_due({
+      ...unpacked(given, "extra"),
+      has_tdee: given.has_tdee[0] === 1,
+      saved: saved.start.length ? unpacked(saved, "days") : null,
+    });
+    return { due: [Number(start !== null)], start: [start ?? Number.NaN] };
+  },
+  tl_plan_week(given) {
+    const history = ["trend_kg", "food_water_kg", "kcal"];
+    const weeks = ["given_start", "given_kcal", "given_phase"];
+    const lists = [...history, "extra", ...weeks, "replaces"];
+    const { target, limit, without, days } = core.tl_plan_week(
+      unpacked(given, ...lists),
+    );
+    return { target: [target], limit: [limit], without: [without], days };
+  },
+  tl_weeks_cutting(given) {
+    const lists = ["break_first", "break_last", "given_start", "given_phase"];
+    return { weeks: [core.tl_weeks_cutting(unpacked(given, ...lists))] };
+  },
+  tl_eats_more_unlogged(given) {
+    const lists = ["unlogged_kcal", "kcal", "given_start", "given_since"];
+    const mention = core.tl_eats_more_unlogged(unpacked(given, ...lists));
+    return { mention: [Number(mention)] };
+  },
+  tl_split(given) {
+    return { days: core.tl_split(unpacked(given, "extra")) };
   },
 };
 
@@ -72,14 +111,76 @@ for (const [functionName, group] of Map.groupBy(cases, (one) => one.functionName
   });
 }
 
+// The inputs that are ints in C.
+const WHOLE = {
+  tl_formula_tdee: ["formula"],
+  tl_week_due: [
+    "today",
+    "phase",
+    "saved_start",
+    "saved_since",
+    "saved_kcal",
+    "saved_days",
+    "saved_phase",
+  ],
+  tl_plan_week: [
+    "first_day",
+    "today",
+    "start",
+    "phase",
+    "given_start",
+    "given_kcal",
+    "given_phase",
+    "replaces",
+  ],
+  tl_split: ["kcal"],
+  tl_weeks_cutting: [
+    "first_weigh_in",
+    "break_first",
+    "break_last",
+    "given_start",
+    "given_phase",
+    "today",
+  ],
+  tl_eats_more_unlogged: ["first_day", "given_start", "given_since", "start", "since"],
+};
+
+for (const functionName of Object.keys(ANSWERS)) {
+  const usable = cases.filter((one) => one.functionName === functionName && one.answer);
+  // This one is a boolean.
+  const names = Object.keys(usable[0].given).filter((name) => name !== "has_tdee");
+  for (const name of names) {
+    test(`${functionName} refuses a ${name} it can't read`, () => {
+      const { given } = usable.find((one) => one.given[name].length > 0);
+      const [n, ...rest] = given[name];
+      const refuses = (bad, error) =>
+        assert.throws(
+          () => ANSWERS[functionName]({ ...given, [name]: [bad, ...rest] }),
+          error,
+        );
+      refuses(null, TypeError);
+      if (WHOLE[functionName]?.includes(name)) {
+        refuses(n + 0.5, TypeError);
+        // WebAssembly would wrap this round to n.
+        refuses(n + 2 ** 32, RangeError);
+      }
+    });
+  }
+}
+
 test("constants match the C header", async () => {
   const header = await readFile(
     new URL("../c/trendline_core.h", import.meta.url),
     "utf8",
   );
+  const inC = Object.fromEntries(
+    [...header.matchAll(/^ +(TL_[A-Z_]+)(?: = ([^,\s]+))?,?(?: \/\*.*)?$/gm)].map(
+      ([, name, n]) => [name, Number(n)],
+    ),
+  );
+  // JavaScript throws or returns null for these.
+  const { TL_REFUSED, TL_NOT_ENOUGH, TL_OK, ...expected } = inC;
+  assert.deepEqual([TL_REFUSED, TL_NOT_ENOUGH, TL_OK], [-1, 0, 1]);
   const constants = Object.entries(library).filter(([name]) => name.startsWith("TL_"));
-  assert.notEqual(constants.length, 0);
-  for (const [name, value] of constants) {
-    assert.match(header, new RegExp(`\\b${name} = ${value},`));
-  }
+  assert.deepEqual(Object.fromEntries(constants), expected);
 });

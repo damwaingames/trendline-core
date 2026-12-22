@@ -1,3 +1,4 @@
+#include "shared.h"
 #include "trendline_core.h"
 
 #include <math.h>
@@ -8,8 +9,6 @@
    climbing, how much water comes with 1,000 kcal a day, and how much more they eat on
    days they don't log. */
 enum { WEIGHT, WATER, TDEE, CLIMB, PER_1000, UNLOGGED, PARTS };
-
-static const double KCAL_PER_KG = 7700;
 
 /* How far off a day's calories might be: guessed from recent days, or unknown. */
 static const double MISSED_DAY_SD = 600;
@@ -42,10 +41,6 @@ const struct tl_settings tl_usual_settings = {
     .unlogged_sd = 800,
 };
 
-static bool within(double low, double value, double high) {
-    return low <= value && value <= high;
-}
-
 /* With settings or calories far above these limits, rounding can make a variance
    negative, and then TDEE's range is NaN. */
 static bool usable(const double *weight_kg, const double *kcal, size_t days,
@@ -73,11 +68,8 @@ static bool usable(const double *weight_kg, const double *kcal, size_t days,
             }
             weighed = true;
         }
-        if (!isnan(kcal[day]) && !within(0, kcal[day], 1e6)) {
-            return false;
-        }
     }
-    return weighed;
+    return weighed && usable_kcal(kcal, days);
 }
 
 struct filter {
@@ -93,24 +85,6 @@ struct miss {
 };
 
 static double square(double value) { return value * value; }
-
-/* Adds up as carefully as Python's sum does, by keeping what each step rounds off. */
-struct sum {
-    double total;
-    double lost;
-};
-
-static void add(struct sum *sum, double value) {
-    double total = sum->total + value;
-    if (fabs(sum->total) >= fabs(value)) {
-        sum->lost += (sum->total - total) + value;
-    } else {
-        sum->lost += (value - total) + sum->total;
-    }
-    sum->total = total;
-}
-
-static double added_up(struct sum sum) { return sum.total + sum.lost; }
 
 static double dot(const double ones[PARTS], const double others[PARTS]) {
     struct sum sum = {0};

@@ -24,8 +24,13 @@ package-data = { trendline_core = ["py.typed", "*.pyi"] }
 
 [[tool.setuptools.ext-modules]]
 name = "trendline_core._core"
-sources = ["python/trendline_core/_core.c", "c/follow.c", "c/formula_tdee.c"]
-depends = ["c/trendline_core.h"]
+sources = [
+    "python/trendline_core/_core.c",
+    "c/follow.c",
+    "c/formula_tdee.c",
+    "c/week.c",
+]
+depends = ["c/shared.h", "c/trendline_core.h"]
 include-dirs = ["c"]
 define-macros = [["Py_LIMITED_API", "0x030F0000"]]
 py-limited-api = true
