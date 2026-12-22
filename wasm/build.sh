@@ -6,5 +6,6 @@ cd "$(dirname "$0")/.."
 mkdir -p dist
 "$WASI_SDK_PATH/bin/clang" -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror \
     -ffp-contract=off -nostartfiles -Wl,--no-entry -Wl,--strip-all \
-    -Wl,--export=__heap_base -Wl,--export=tl_formula_tdee \
+    -Wl,--export=__heap_base -Wl,--export=tl_usual_settings \
+    -Wl,--export=tl_formula_tdee -Wl,--export=tl_follow \
     c/*.c -o dist/trendline_core.wasm

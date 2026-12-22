@@ -11,7 +11,15 @@ def tl_formula_tdee(given):
     return None if tdee is None else {"tdee": [tdee]}
 
 
-ANSWERS = {"tl_formula_tdee": tl_formula_tdee}
+def tl_follow(given):
+    lists = ("weight_kg", "kcal")
+    found = trendline_core.tl_follow(
+        **{name: n if name in lists else n[0] for name, n in given.items()}
+    )
+    return found | {"offset": [found["offset"]]}
+
+
+ANSWERS = {"tl_formula_tdee": tl_formula_tdee, "tl_follow": tl_follow}
 
 
 def number(text):
