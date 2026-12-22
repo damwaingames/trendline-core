@@ -61,6 +61,30 @@ const ANSWERS = {
   tl_split(given) {
     return { days: core.tl_split(unpacked(given, "extra")) };
   },
+  tl_lean_mass({ use_scale, ...given }) {
+    const readings = Object.keys(given).filter((name) => name.startsWith("reading_"));
+    const found = core.tl_lean_mass({
+      ...unpacked(given, "trend_kg", "lean_loss", ...readings),
+      use_scale: use_scale[0] === 1,
+    });
+    return (
+      found && {
+        ...found,
+        middle_kg: [found.middle_kg],
+        used_day: [found.used_day],
+        used_method: [found.used_method],
+      }
+    );
+  },
+  tl_goals(given) {
+    const lists = ["goal_body_fat", "lean_kg", "lean_share"];
+    const found = core.tl_goals(unpacked(given, ...lists));
+    return found && { ...found, milestone: found.milestone.map(Number) };
+  },
+  tl_macros(given) {
+    const found = core.tl_macros(unpacked(given, "protein"));
+    return { ...found, fat_g: [found.fat_g] };
+  },
 };
 
 function readCase(block) {
@@ -95,8 +119,7 @@ const text = await readFile(new URL("cases.txt", import.meta.url), "utf8");
 const cases = text.trimEnd().split("\n\n").slice(1).map(readCase);
 
 for (const [functionName, group] of Map.groupBy(cases, (one) => one.functionName)) {
-  const skip = !(functionName in core) && "isn't written yet";
-  describe(functionName, { skip }, () => {
+  describe(functionName, () => {
     for (const { who, given, answer, outputs } of group) {
       test(who, () => {
         if (answer === -1) {
@@ -134,6 +157,7 @@ const WHOLE = {
     "replaces",
   ],
   tl_split: ["kcal"],
+  tl_lean_mass: ["first_day", "today", "reading_day", "reading_method"],
   tl_weeks_cutting: [
     "first_weigh_in",
     "break_first",
@@ -147,8 +171,8 @@ const WHOLE = {
 
 for (const functionName of Object.keys(ANSWERS)) {
   const usable = cases.filter((one) => one.functionName === functionName && one.answer);
-  // This one is a boolean.
-  const names = Object.keys(usable[0].given).filter((name) => name !== "has_tdee");
+  const booleans = ["has_tdee", "use_scale"];
+  const names = Object.keys(usable[0].given).filter((name) => !booleans.includes(name));
   for (const name of names) {
     test(`${functionName} refuses a ${name} it can't read`, () => {
       const { given } = usable.find((one) => one.given[name].length > 0);

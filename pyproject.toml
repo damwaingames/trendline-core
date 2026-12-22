@@ -26,6 +26,7 @@ package-data = { trendline_core = ["py.typed", "*.pyi"] }
 name = "trendline_core._core"
 sources = [
     "python/trendline_core/_core.c",
+    "c/body.c",
     "c/follow.c",
     "c/formula_tdee.c",
     "c/week.c",
@@ -58,5 +59,3 @@ extend-select = ["B", "I", "SIM", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Failures as usual, and which functions were skipped.
-addopts = "-rfEs"

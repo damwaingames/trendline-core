@@ -59,9 +59,31 @@ def tl_split(given):
     return {"days": trendline_core.tl_split(**unpacked(given, "extra"))}
 
 
+def tl_lean_mass(given):
+    readings = [name for name in given if name.startswith("reading_")]
+    found = trendline_core.tl_lean_mass(
+        **unpacked(given, "trend_kg", "lean_loss", *readings)
+    )
+    single = ("middle_kg", "used_day", "used_method")
+    return found and {name: [n] if name in single else n for name, n in found.items()}
+
+
+def tl_goals(given):
+    lists = ("goal_body_fat", "lean_kg", "lean_share")
+    return trendline_core.tl_goals(**unpacked(given, *lists))
+
+
+def tl_macros(given):
+    found = trendline_core.tl_macros(**unpacked(given, "protein"))
+    return found | {"fat_g": [found["fat_g"]]}
+
+
 ANSWERS = {
     "tl_formula_tdee": tl_formula_tdee,
     "tl_follow": tl_follow,
+    "tl_goals": tl_goals,
+    "tl_lean_mass": tl_lean_mass,
+    "tl_macros": tl_macros,
     "tl_eats_more_unlogged": tl_eats_more_unlogged,
     "tl_plan_week": tl_plan_week,
     "tl_split": tl_split,
@@ -90,8 +112,6 @@ def cases():
 
 @pytest.mark.parametrize(("function", "given", "answer", "outputs"), list(cases()))
 def test_case(function, given, answer, outputs):
-    if not hasattr(trendline_core, function):
-        pytest.skip(f"{function} isn't written yet")
     if answer == -1:
         with pytest.raises(ValueError):
             ANSWERS[function](given)

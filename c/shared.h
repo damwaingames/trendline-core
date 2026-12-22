@@ -6,9 +6,28 @@
 #include <stddef.h>
 
 static const double KCAL_PER_KG = 7700;
+static const double MAX_KG = 700;
 
 static inline bool within(double low, double value, double high) {
     return low <= value && value <= high;
+}
+
+static inline bool between(double low, double value, double high) {
+    return low < value && value < high;
+}
+
+static inline bool missing_or_between(double low, double value, double high) {
+    return isnan(value) || between(low, value, high);
+}
+
+/* Far more than any real date, but few enough that sums of them fit in an int. */
+static inline bool usable_days(const int *days, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        if (!within(-3e6, days[i], 3e6)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /* Calories for each day, or NaN. */

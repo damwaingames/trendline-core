@@ -20,16 +20,6 @@ static const double TOO_FAST = 1.2;
 /* In kcal a day, on days they don't log. */
 static const double MUCH_MORE = 300;
 
-/* Far more than any real date, but few enough that sums of them fit in an int. */
-static bool usable_days(const int *days, size_t count) {
-    for (size_t i = 0; i < count; i++) {
-        if (!within(-3e6, days[i], 3e6)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 /* The days weeks start on: in order, with none twice. */
 static bool usable_starts(const int *starts, size_t count) {
     for (size_t i = 1; i < count; i++) {
