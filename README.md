@@ -12,6 +12,7 @@ Functions and constants have the same names in every language. [`c/trendline_cor
 | --- | --- | --- | --- |
 | There isn't enough to go on | `None` | `null` | `TL_NOT_ENOUGH` |
 | Bad input, such as a weight of 0 | `ValueError` | `RangeError` | `TL_REFUSED` |
+| Something that isn't a number, such as `null` | `TypeError` | `TypeError` | |
 
 ### Python
 

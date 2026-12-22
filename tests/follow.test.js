@@ -27,10 +27,29 @@ test("settings are trendline's unless given", () => {
   };
   assert.deepEqual(core.tl_follow(history), core.tl_follow({ ...history, ...usual }));
   assert.deepEqual(
+    core.tl_follow({ ...history, noise_sd: undefined }),
+    core.tl_follow(history),
+  );
+  assert.deepEqual(
     core.tl_follow({ ...history, noise_sd: 0.7 }),
     core.tl_follow({ ...history, ...usual, noise_sd: 0.7 }),
   );
 });
+
+// JSON turns NaN into null, which WebAssembly would read as 0.
+const steady = { weight_kg: [80, 80.4], kcal: [2500, 2400], guess: 2500 };
+const profile = { weight_kg: 70, height_cm: 170, age: 40, activity: 1.5, formula: 2 };
+for (const [what, functionName, given] of [
+  ["a missed day", "tl_follow", { ...steady, kcal: [2500, NaN] }],
+  ["no first guess", "tl_follow", { ...steady, guess: NaN }],
+  ["a setting", "tl_follow", { ...steady, drift_sd: NaN }],
+  ["no height", "tl_formula_tdee", { ...profile, height_cm: NaN }],
+]) {
+  test(`${functionName} refuses ${what} that's been through JSON`, () => {
+    const parsed = JSON.parse(JSON.stringify(given));
+    assert.throws(() => core[functionName](parsed), TypeError);
+  });
+}
 
 test("refuses lists of different lengths", () => {
   assert.throws(

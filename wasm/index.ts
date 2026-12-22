@@ -61,13 +61,17 @@ export interface Followed {
 }
 
 export interface TrendlineCore {
-  /** null if there isn't enough to go on. Throws a RangeError for bad input. */
+  /**
+   * null if there isn't enough to go on. Throws a RangeError for bad input, or a
+   * TypeError for anything that isn't a number, such as null.
+   */
   tl_formula_tdee(given: FormulaInputs): number | null;
 
   /**
    * The trend and TDEE for each day from the first weigh-in to the last. weight_kg and
    * kcal are for the same days, and offset is how many of those come before the first
-   * weigh-in. Throws a RangeError for bad input.
+   * weigh-in. Throws a RangeError for bad input, or a TypeError for anything that isn't
+   * a number, such as null.
    */
   tl_follow(given: FollowInputs): Followed;
 }
@@ -96,15 +100,38 @@ interface CompiledC {
   ): number;
 }
 
+/**
+ * WebAssembly would read null as 0, and JSON turns NaN into null, so a missing day would
+ * count as eating nothing.
+ */
+function needNumbers(
+  functionName: string,
+  singles: Record<string, unknown>,
+  lists: Record<string, ArrayLike<unknown>> = {},
+) {
+  const wrapped = Object.entries(singles).map(([name, n]) => [name, [n]] as const);
+  for (const [name, numbers] of [...wrapped, ...Object.entries(lists)]) {
+    if (Array.from(numbers).some((n) => typeof n !== "number")) {
+      throw new TypeError(`${functionName} needs numbers for ${name}`);
+    }
+  }
+}
+
 /** Takes the package's trendline_core.wasm, compiled. */
 export async function load(wasm: WebAssembly.Module): Promise<TrendlineCore> {
   const { exports } = await WebAssembly.instantiate(wasm);
   const c = exports as unknown as CompiledC;
   // C never allocates, so everything from here on is free for its inputs and outputs.
   const free = c.__heap_base.value;
+  const usual = new Float64Array(
+    c.memory.buffer,
+    c.tl_usual_settings.value,
+    SETTINGS.length,
+  ).slice();
 
   return {
     tl_formula_tdee({ weight_kg, height_cm, age, activity, formula }) {
+      needNumbers("tl_formula_tdee", { weight_kg, height_cm, age, activity, formula });
       const found = c.tl_formula_tdee(
         weight_kg,
         height_cm,
@@ -122,7 +149,14 @@ export async function load(wasm: WebAssembly.Module): Promise<TrendlineCore> {
       return new DataView(c.memory.buffer).getFloat64(free, true);
     },
 
-    tl_follow({ weight_kg, kcal, guess, ...settings }) {
+    tl_follow({ weight_kg, kcal, guess, ...given }) {
+      const settings = Object.fromEntries(
+        SETTINGS.map((name, i) => [
+          name,
+          given[name] === undefined ? usual[i] : given[name],
+        ]),
+      );
+      needNumbers("tl_follow", { guess, ...settings }, { weight_kg, kcal });
       const days = weight_kg.length;
       if (kcal.length !== days) {
         throw new RangeError("tl_follow needs weight_kg and kcal for the same days");
@@ -139,11 +173,7 @@ export async function load(wasm: WebAssembly.Module): Promise<TrendlineCore> {
       }
       const doubles = new Float64Array(c.memory.buffer);
       const integers = new Int32Array(c.memory.buffer);
-      const usualAt = c.tl_usual_settings.value / 8;
-      doubles.set(
-        SETTINGS.map((name, i) => settings[name] ?? doubles[usualAt + i]),
-        free / 8,
-      );
+      doubles.set(Object.values(settings), free / 8);
       doubles.set(weight_kg, weightsAt / 8);
       doubles.set(kcal, kcalAt / 8);
       const answer = c.tl_follow(
