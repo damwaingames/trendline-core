@@ -1,0 +1,27 @@
+{
+  "name": "trendline-core",
+  "version": "0.1.0",
+  "description": "Trend weight, TDEE and weekly targets, worked out in C",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./trendline_core.wasm": "./dist/trendline_core.wasm"
+  },
+  "scripts": {
+    "build": "wasm/build.sh && tsc",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "typescript": "^7.1.2"
+  },
+  "packageManager": "pnpm@12.29.0"
+}

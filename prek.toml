@@ -1,0 +1,66 @@
+minimum_prek_version = "0.6.1"
+
+# Lower runs first. Hooks with the same priority run at the same time.
+[priorities]
+guard = 0
+lint = 0
+format = 10
+check = 20
+
+[[repos]]
+repo = "builtin"
+hooks = [
+  { id = "detect-private-key", priority = "guard" },
+  { id = "check-added-large-files", priority = "guard" },
+  { id = "check-merge-conflict", priority = "guard" },
+]
+
+[[repos]]
+repo = "https://github.com/pre-commit/mirrors-clang-format"
+rev = "v23.1.8"
+hooks = [{ id = "clang-format", types_or = ["c"], priority = "format" }]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "ruff-check"
+name = "ruff check"
+entry = "uv run ruff check --fix"
+language = "system"
+types_or = ["python", "pyi"]
+priority = "lint"
+
+[[repos.hooks]]
+id = "ruff-format"
+name = "ruff format"
+entry = "uv run ruff format"
+language = "system"
+types_or = ["python", "pyi"]
+priority = "format"
+
+[[repos.hooks]]
+id = "biome"
+name = "biome"
+entry = "pnpm biome check --write"
+language = "system"
+types_or = ["ts", "javascript", "json"]
+priority = "format"
+
+[[repos.hooks]]
+id = "ty"
+name = "ty"
+entry = "uv run ty check"
+language = "system"
+types_or = ["python", "pyi"]
+pass_filenames = false
+priority = "check"
+
+[[repos.hooks]]
+id = "pytest"
+name = "pytest"
+entry = "uv run pytest -q"
+language = "system"
+files = { glob = ["c/*", "python/**", "tests/*", "pyproject.toml", "uv.lock"] }
+pass_filenames = false
+priority = "check"

@@ -1,0 +1,57 @@
+[project]
+name = "trendline-core"
+version = "0.1.0"
+description = "Trend weight, TDEE and weekly targets, worked out in C"
+readme = "README.md"
+requires-python = ">=3.15"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+# PyPI refuses anything with this.
+classifiers = ["Private :: Do Not Upload"]
+
+[dependency-groups]
+dev = ["prek", "pytest", "ruff", "ty"]
+
+[build-system]
+requires = ["setuptools>=84.2.1,<85"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = { "" = "python" }
+packages = ["trendline_core"]
+include-package-data = false
+package-data = { trendline_core = ["py.typed", "*.pyi"] }
+
+[[tool.setuptools.ext-modules]]
+name = "trendline_core._core"
+sources = ["python/trendline_core/_core.c", "c/formula_tdee.c"]
+depends = ["c/trendline_core.h"]
+include-dirs = ["c"]
+define-macros = [["Py_LIMITED_API", "0x030F0000"]]
+py-limited-api = true
+# Otherwise ARM rounds some sums differently. MSVC never does, and ignores this.
+extra-compile-args = ["-ffp-contract=off"]
+
+[tool.distutils.bdist_wheel]
+py-limited-api = "cp315"
+
+[tool.cibuildwheel]
+build = "cp315-*"
+archs = "auto64"
+test-requires = "pytest"
+test-command = "python -m pytest {project}/tests"
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "c/*" },
+    { file = "python/trendline_core/*.c" },
+]
+
+[tool.ruff.lint]
+extend-select = ["B", "I", "SIM", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Failures as usual, and which functions were skipped.
+addopts = "-rfEs"
