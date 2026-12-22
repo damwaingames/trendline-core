@@ -60,8 +60,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
 
   # npm only trusts a workflow for a package that's already there, so the first version
-  # is uploaded by hand. After that, set the repository variable NPM_TRUSTED_PUBLISHING
-  # to true. It's staged, so nothing is public until it's approved on npm.
+  # is uploaded by hand. To use this for a later one, add release.yml as a trusted
+  # publisher on npm and set the repository variable NPM_TRUSTED_PUBLISHING to true. npm
+  # drops a new trusted publisher that isn't used within 2 days, so do it just before the
+  # release. The package is staged, so it isn't public until it's approved on npm.
   npm:
     if: vars.NPM_TRUSTED_PUBLISHING == 'true'
     needs: pypi
