@@ -60,6 +60,18 @@ static int *wholes(struct bytes *bytes, size_t count, int (*next)(struct bytes *
     return list;
 }
 
+static int by_date(const void *one, const void *other) {
+    int first = *(const int *)one, second = *(const int *)other;
+    return (first > second) - (first < second);
+}
+
+/* In order, as otherwise they'd nearly always be refused. */
+static int *dates(struct bytes *bytes, size_t count) {
+    int *list = wholes(bytes, count, day);
+    qsort(list, count, sizeof *list, by_date);
+    return list;
+}
+
 static int target(struct bytes *bytes) { return whole(bytes, 2200, 800); }
 
 static size_t some(struct bytes *bytes, size_t most) {
@@ -99,7 +111,7 @@ static void plan_week(struct bytes *bytes) {
         trend_kg[i] = isnan(trend_kg[i]) ? 80 : trend_kg[i];
         food_water_kg[i] = isnan(food_water_kg[i]) ? 0 : food_water_kg[i];
     }
-    int *given_start = wholes(bytes, given, day);
+    int *given_start = dates(bytes, given);
     int *given_kcal = wholes(bytes, given, target);
     int *given_phase = wholes(bytes, given, phase);
     int first_day = day(bytes), today = day(bytes), start = day(bytes);
@@ -163,9 +175,15 @@ static void week_due(struct bytes *bytes) {
 
 static void weeks_cutting(struct bytes *bytes) {
     size_t breaks = some(bytes, 3), given = some(bytes, 8);
-    int *break_first = wholes(bytes, breaks, day);
-    int *break_last = wholes(bytes, breaks, day);
-    int *given_start = wholes(bytes, given, day);
+    int *ends = dates(bytes, 2 * breaks);
+    int *break_first = malloc(breaks * sizeof *break_first);
+    int *break_last = malloc(breaks * sizeof *break_last);
+    for (size_t i = 0; i < breaks; i++) {
+        break_first[i] = ends[2 * i];
+        break_last[i] = ends[2 * i + 1];
+    }
+    free(ends);
+    int *given_start = dates(bytes, given);
     int *given_phase = wholes(bytes, given, phase);
     int first_weigh_in = day(bytes), today = day(bytes), weeks = UNTOUCHED;
     if (tl_weeks_cutting(first_weigh_in, break_first, break_last, breaks, given_start,
@@ -184,7 +202,7 @@ static void eats_more_unlogged(struct bytes *bytes) {
     size_t days = some(bytes, 60), given = some(bytes, 4);
     double *unlogged_kcal = doubles(bytes, days, 400);
     double *kcal = doubles(bytes, days, 2300);
-    int *given_start = wholes(bytes, given, day);
+    int *given_start = dates(bytes, given);
     int *given_since = wholes(bytes, given, day);
     int start = day(bytes), since = day(bytes), mention = UNTOUCHED;
     int answer =

@@ -120,8 +120,9 @@ def tl_plan_week(
     """A week's target, and the rule that set it.
 
     trend_kg, food_water_kg and tdee are from tl_follow. replaces is the week's days if
-    it already had a target, or empty. NaN is a day with no food logged, or a rate or
-    floor that isn't set. Bad input raises a ValueError.
+    it already had a target, or empty. given_start has to be in date order. NaN is a day
+    with no food logged, or a rate or floor that isn't set. Bad input raises a
+    ValueError.
     """
 
 def tl_weeks_cutting(
@@ -135,7 +136,8 @@ def tl_weeks_cutting(
 ) -> int:
     """Full weeks since the last break or other phase, or since the first weigh-in.
 
-    Bad input raises a ValueError.
+    Breaks and weeks have to be in date order. Breaks can't overlap. Bad input
+    raises a ValueError.
     """
 
 def tl_eats_more_unlogged(
@@ -150,6 +152,7 @@ def tl_eats_more_unlogged(
 ) -> bool:
     """Whether to mention that they seem to eat much more on days they don't log.
 
-    unlogged_kcal is from tl_follow. NaN is a day with no food logged. Bad input raises
-    a ValueError.
+    Both lists carry on to the day before since. unlogged_kcal is from tl_follow, which
+    stops at the last weigh-in, so it's NaN after that. NaN in kcal is a day with no
+    food logged. given_start has to be in date order. Bad input raises a ValueError.
     """

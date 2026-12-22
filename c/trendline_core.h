@@ -135,8 +135,7 @@ int tl_follow(const double *weight_kg, const double *kcal, size_t days, double g
    be more than a billion either way.
 
    given_* are for each week that already has a target: the day it starts, the target
-   and the phase then. No two can start on the same day, but they can be in any order.
- */
+   and the phase then. They have to be in date order, with no week twice. */
 
 /* Shares out a week's calories so that they still average kcal a day. */
 int tl_split(int kcal, const double extra[7], int days[7]);
@@ -196,8 +195,8 @@ int tl_plan_week(int first_day, const double *trend_kg, const double *food_water
                  struct tl_plan *plan);
 
 /* Full weeks of cutting since the last break or other phase, or since the first
-   weigh-in. A break is from break_first to break_last, counting both, and none can
-   overlap. */
+   weigh-in. A break is from break_first to break_last, counting both. They have to be
+   in date order, and none can overlap. */
 int tl_weeks_cutting(int first_weigh_in, const int *break_first, const int *break_last,
                      size_t breaks, const int *given_start, const int *given_phase,
                      size_t given, int today, int *weeks);
@@ -206,10 +205,13 @@ int tl_weeks_cutting(int first_weigh_in, const int *break_first, const int *brea
    1 if it looked that way in each of the 4 weeks before since, unless it already did
    for a target given in the 4 weeks before start.
 
-   unlogged_kcal is from tl_follow, and 0 for a day they logged. It starts on first_day,
-   as does kcal, which is what was logged, from 0 to a million, or NaN. start and since
-   are for the week to mention it with, and given_since is the day each target was
-   given. */
+   unlogged_kcal is from tl_follow, and 0 for a day they logged. kcal is what was
+   logged, from 0 to a million, or NaN. Both start on first_day and carry on to the day
+   before since. tl_follow stops at the last weigh-in, so unlogged_kcal is NaN after
+   that, but food logged since then still counts.
+
+   start and since are for the week to mention it with, and given_since is the day each
+   target was given. */
 int tl_eats_more_unlogged(int first_day, const double *unlogged_kcal,
                           const double *kcal, size_t days, const int *given_start,
                           const int *given_since, size_t given, int start, int since,

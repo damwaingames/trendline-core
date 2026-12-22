@@ -30,6 +30,16 @@ static bool usable_days(const int *days, size_t count) {
     return true;
 }
 
+/* The days weeks start on: in order, with none twice. */
+static bool usable_starts(const int *starts, size_t count) {
+    for (size_t i = 1; i < count; i++) {
+        if (starts[i] <= starts[i - 1]) {
+            return false;
+        }
+    }
+    return usable_days(starts, count);
+}
+
 static bool usable_phases(const int *phases, size_t count) {
     for (size_t i = 0; i < count; i++) {
         if (phases[i] < TL_PHASE_NOT_CHOSEN || phases[i] > TL_PHASE_BULKING) {
@@ -146,7 +156,7 @@ int tl_plan_week(int first_day, const double *trend_kg, const double *food_water
     if (!days || !usable_kcal(kcal, days) || !within(-1e7, tdee, 1e7) ||
         !usable_settings(phase, rate, calorie_floor, extra) ||
         !usable_days(&first_day, 1) || !usable_days(&today, 1) ||
-        !usable_days(&start, 1) || !usable_days(given_start, given) ||
+        !usable_days(&start, 1) || !usable_starts(given_start, given) ||
         !usable_phases(given_phase, given)) {
         return TL_REFUSED;
     }
@@ -170,17 +180,14 @@ int tl_plan_week(int first_day, const double *trend_kg, const double *food_water
     int wanted = rounded(tdee + target * KCAL_PER_KG / 7);
     int capped = wanted, highest = 0;
     size_t before = given;
-    for (size_t i = 0; i < given; i++) {
-        if (given_start[i] < start &&
-            (before == given || given_start[i] > given_start[before])) {
-            before = i;
-        }
+    while (before && given_start[before - 1] >= start) {
+        before--;
     }
-    if (before < given && given_phase[before] == phase) {
-        int weeks = (start - given_start[before]) / 7;
+    if (before && given_phase[before - 1] == phase) {
+        int weeks = (start - given_start[before - 1]) / 7;
         int most = MOST_CHANGE * larger(1, weeks);
-        int lowest = given_kcal[before] - most;
-        highest = given_kcal[before] + most;
+        int lowest = given_kcal[before - 1] - most;
+        highest = given_kcal[before - 1] + most;
         capped = wanted < lowest ? lowest : wanted > highest ? highest : wanted;
     }
     /* The floor is for the plainest day, so the average has to sit above it. */
@@ -278,52 +285,43 @@ int tl_weeks_cutting(int first_weigh_in, const int *break_first, const int *brea
                      size_t breaks, const int *given_start, const int *given_phase,
                      size_t given, int today, int *weeks) {
     if (!usable_days(&first_weigh_in, 1) || !usable_days(break_first, breaks) ||
-        !usable_days(break_last, breaks) || !usable_days(given_start, given) ||
+        !usable_days(break_last, breaks) || !usable_starts(given_start, given) ||
         !usable_phases(given_phase, given) || !usable_days(&today, 1)) {
         return TL_REFUSED;
     }
     for (size_t i = 0; i < breaks; i++) {
-        if (break_last[i] < break_first[i]) {
+        if (break_last[i] < break_first[i] ||
+            (i && break_first[i] <= break_last[i - 1])) {
             return TL_REFUSED;
-        }
-        for (size_t j = 0; j < i; j++) {
-            if (break_first[i] <= break_last[j] && break_first[j] <= break_last[i]) {
-                return TL_REFUSED;
-            }
         }
     }
     int since = INT_MIN;
     for (size_t i = 0; i < breaks; i++) {
-        if (break_last[i] < today && break_last[i] >= since) {
+        if (break_last[i] < today) {
             since = break_last[i] + 1;
         }
     }
-    /* Go through each spell of cutting or not, up to today, which counts as cutting.
-       The weeks can be in any order. */
-    int day = INT_MIN, left = 0, spells = 0;
-    bool cutting = true;
-    while (day < today) {
-        int next = today;
-        bool cut = true;
-        for (size_t i = 0; i < given; i++) {
-            if (day < given_start[i] && given_start[i] < next &&
-                !in_a_break(given_start[i], break_first, break_last, breaks)) {
-                next = given_start[i];
-                cut = given_phase[i] == TL_PHASE_CUTTING;
-            }
-        }
-        day = next;
-        if (spells > 0 && cut == cutting) {
+    /* Go through each spell of cutting or not. Today ends the last one, and counts as
+       cutting itself. After a cutting target, a spell in another phase only counts if
+       it lasted a week. If there wasn't one before it, it always counts. */
+    bool cutting = true, first = true;
+    int left = 0;
+    for (size_t i = 0; i < given && given_start[i] < today; i++) {
+        int day = given_start[i];
+        if (in_a_break(day, break_first, break_last, breaks)) {
             continue;
         }
-        /* After a cutting target, a spell in another phase only counts if it lasted a
-           week. */
-        if (spells > 0 && cut && (spells == 1 || day - left >= 7) && day > since) {
-            since = day;
+        bool cut = given_phase[i] == TL_PHASE_CUTTING;
+        if (cut && !cutting && day - left >= 7) {
+            since = larger(since, day);
+        } else if (!cut && cutting) {
+            left = first ? day - 7 : day;
         }
-        left = day;
         cutting = cut;
-        spells++;
+        first = false;
+    }
+    if (!cutting && today - left >= 7) {
+        since = today;
     }
     if (since == INT_MIN) {
         since = first_weigh_in;
@@ -363,7 +361,7 @@ int tl_eats_more_unlogged(int first_day, const double *unlogged_kcal,
                           const double *kcal, size_t days, const int *given_start,
                           const int *given_since, size_t given, int start, int since,
                           int *mention) {
-    if (!usable_days(&first_day, 1) || !usable_days(given_start, given) ||
+    if (!usable_days(&first_day, 1) || !usable_starts(given_start, given) ||
         !usable_days(given_since, given) || !usable_days(&start, 1) ||
         !usable_days(&since, 1) || !usable_kcal(kcal, days)) {
         return TL_REFUSED;

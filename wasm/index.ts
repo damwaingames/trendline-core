@@ -146,7 +146,7 @@ export interface WeeksCuttingInputs {
   today: number;
 }
 
-/** NaN is a day with no food logged. */
+/** NaN in kcal is a day with no food logged. */
 export interface EatsMoreInputs {
   first_day: number;
   unlogged_kcal: ArrayLike<number>;
@@ -188,245 +188,157 @@ export interface TrendlineCore {
   /**
    * A week's target, and the rule that set it. trend_kg, food_water_kg and tdee are from
    * tl_follow. replaces is the week's days if it already had a target, or empty.
+   * given_start has to be in date order.
    */
   tl_plan_week(given: PlanInputs): Plan;
 
-  /** Full weeks since the last break or other phase, or since the first weigh-in. */
+  /**
+   * Full weeks since the last break or other phase, or since the first weigh-in. Breaks
+   * and weeks have to be in date order. Breaks can't overlap.
+   */
   tl_weeks_cutting(given: WeeksCuttingInputs): number;
 
   /**
    * Whether to mention that they seem to eat much more on days they don't log.
-   * unlogged_kcal is from tl_follow.
+   * Both lists carry on to the day before since. unlogged_kcal is from tl_follow, which
+   * stops at the last weigh-in, so it's NaN after that. given_start has to be in date order.
    */
   tl_eats_more_unlogged(given: EatsMoreInputs): boolean;
 }
+
+type Input = number | Float64Array | Int32Array | null;
 
 interface CompiledC {
   memory: WebAssembly.Memory;
   __heap_base: WebAssembly.Global<"i32">;
   tl_usual_settings: WebAssembly.Global<"i32">;
-  tl_formula_tdee(
-    weight_kg: number,
-    height_cm: number,
-    age: number,
-    activity: number,
-    formula: number,
-    tdee: number,
-  ): number;
-  tl_follow(
-    weight_kg: number,
-    kcal: number,
-    days: number,
-    guess: number,
-    settings: number,
-    offset: number,
-    count: number,
-    found: number,
-  ): number;
-  tl_split(kcal: number, extra: number, days: number): number;
-  tl_week_due(
-    today: number,
-    has_tdee: number,
-    phase: number,
-    rate: number,
-    calorie_floor: number,
-    extra: number,
-    saved: number,
-    due: number,
-    start: number,
-  ): number;
-  tl_plan_week(
-    first_day: number,
-    trend_kg: number,
-    food_water_kg: number,
-    kcal: number,
-    days: number,
-    tdee: number,
-    today: number,
-    start: number,
-    phase: number,
-    rate: number,
-    calorie_floor: number,
-    extra: number,
-    given_start: number,
-    given_kcal: number,
-    given_phase: number,
-    given: number,
-    replaces: number,
-    replaced: number,
-    plan: number,
-  ): number;
-  tl_weeks_cutting(
-    first_weigh_in: number,
-    break_first: number,
-    break_last: number,
-    breaks: number,
-    given_start: number,
-    given_phase: number,
-    given: number,
-    today: number,
-    weeks: number,
-  ): number;
-  tl_eats_more_unlogged(
-    first_day: number,
-    unlogged_kcal: number,
-    kcal: number,
-    days: number,
-    given_start: number,
-    given_since: number,
-    given: number,
-    start: number,
-    since: number,
-    mention: number,
-  ): number;
 }
+
+type CFunction = (...given: number[]) => number;
 
 /**
  * WebAssembly would read null as 0, and JSON turns NaN into null, so a missing day would
  * count as eating nothing.
  */
-function needNumbers(functionName: string, given: Record<string, unknown>) {
-  for (const [name, n] of Object.entries(given)) {
-    if (typeof n !== "number") {
-      throw new TypeError(`${functionName} needs numbers for ${name}`);
-    }
+function number(name: string, n: unknown): number {
+  if (typeof n !== "number") {
+    throw new TypeError(`${name} has to be a number`);
   }
+  return n;
 }
 
 /** WebAssembly would cut the end off 1.5, and wrap anything too big for C's 32-bit ints. */
-function needWhole(functionName: string, given: Record<string, unknown>) {
-  for (const [name, n] of Object.entries(given)) {
-    if (!Number.isInteger(n)) {
-      throw new TypeError(`${functionName} needs whole numbers for ${name}`);
-    }
-    if (n !== ((n as number) | 0)) {
-      throw new RangeError(`${functionName} can't use ${name}`);
-    }
+function whole(name: string, n: unknown): number {
+  if (!Number.isInteger(n)) {
+    throw new TypeError(`${name} has to be a whole number`);
   }
+  if (n !== ((n as number) | 0)) {
+    throw new RangeError(`${name} is too big`);
+  }
+  return n as number;
 }
 
+type Given = Record<string, unknown>;
 type Lists = Record<string, ArrayLike<number>>;
 
-function doublesFrom(functionName: string, lists: Lists) {
-  return Object.entries(lists).map(([name, list]) => {
-    for (const n of Array.from(list)) needNumbers(functionName, { [name]: n });
-    return Float64Array.from(list);
-  });
-}
+const numbers = (given: Given) =>
+  Object.entries(given).map(([name, n]) => number(name, n));
+const wholes = (given: Given) =>
+  Object.entries(given).map(([name, n]) => whole(name, n));
 
-function intsFrom(functionName: string, lists: Lists) {
+function checked(length: number, lists: Lists, check: typeof number) {
   return Object.entries(lists).map(([name, list]) => {
-    for (const n of Array.from(list)) needWhole(functionName, { [name]: n });
-    return Int32Array.from(list);
-  });
-}
-
-function needLength(
-  functionName: string,
-  length: number,
-  lists: Record<string, ArrayLike<unknown>>,
-) {
-  for (const [name, list] of Object.entries(lists)) {
     if (list.length !== length) {
-      throw new RangeError(`${functionName} needs ${length} numbers for ${name}`);
+      throw new RangeError(`${name} needs ${length} numbers`);
     }
-  }
+    return Array.from(list, (n) => check(name, n));
+  });
 }
 
-function accept(functionName: string, answer: number) {
-  if (answer === REFUSED) {
-    throw new RangeError(`${functionName} can't use one of these numbers`);
-  }
-}
+const doubles = (length: number, lists: Lists) =>
+  checked(length, lists, number).map((list) => Float64Array.from(list));
+const ints = (length: number, lists: Lists) =>
+  checked(length, lists, whole).map((list) => Int32Array.from(list));
 
 /** Takes the package's trendline_core.wasm, compiled. */
 export async function load(wasm: WebAssembly.Module): Promise<TrendlineCore> {
   const { exports } = await WebAssembly.instantiate(wasm);
   const c = exports as unknown as CompiledC;
-  // C never allocates, so everything from here on is free for its inputs and outputs.
-  const free = c.__heap_base.value;
   const usual = new Float64Array(
     c.memory.buffer,
     c.tl_usual_settings.value,
     SETTINGS.length,
   ).slice();
 
-  /** Copies lists into free memory, growing it to fit, and says where each one starts. */
-  function layOut(...lists: (Float64Array | Int32Array)[]): number[] {
-    const starts: number[] = [];
-    let end = free;
-    for (const list of lists) {
-      starts.push(end);
-      end += 8 * Math.ceil(list.byteLength / 8);
-    }
+  /**
+   * Calls a C function with its arguments in order. C sees each array through a pointer,
+   * and whatever it writes there is in the array afterwards. false is TL_NOT_ENOUGH.
+   */
+  function call(name: string, ...given: Input[]): boolean {
+    // C never allocates, so everything from here on is free.
+    let end = c.__heap_base.value;
+    const arrays: [Uint8Array, number][] = [];
+    const args = given.map((one) => {
+      if (one === null || typeof one === "number") {
+        return one ?? 0;
+      }
+      const at = end;
+      arrays.push([new Uint8Array(one.buffer), at]);
+      end += 8 * Math.ceil(one.byteLength / 8);
+      return at;
+    });
     const short = end - c.memory.buffer.byteLength;
     if (short > 0) {
       c.memory.grow(Math.ceil(short / 65536));
     }
-    lists.forEach((list, i) => {
-      new Uint8Array(c.memory.buffer, starts[i]).set(new Uint8Array(list.buffer));
-    });
-    return starts;
+    const memory = new Uint8Array(c.memory.buffer);
+    for (const [array, at] of arrays) memory.set(array, at);
+    const answer = (exports[name] as CFunction)(...args);
+    if (answer === REFUSED) {
+      throw new RangeError(`${name} can't use one of these numbers`);
+    }
+    for (const [array, at] of arrays) {
+      array.set(memory.subarray(at, at + array.length));
+    }
+    return answer !== NOT_ENOUGH;
   }
-
-  const doubles = (at: number, count: number) =>
-    Array.from(new Float64Array(c.memory.buffer, at, count));
-  const integers = (at: number, count: number) =>
-    Array.from(new Int32Array(c.memory.buffer, at, count));
 
   return {
     tl_formula_tdee({ weight_kg, height_cm, age, activity, formula }) {
-      needNumbers("tl_formula_tdee", { weight_kg, height_cm, age, activity });
-      needWhole("tl_formula_tdee", { formula });
-      const [tdee] = layOut(new Float64Array(1));
-      const answer = c.tl_formula_tdee(
-        weight_kg,
-        height_cm,
-        age,
-        activity,
-        formula,
+      const tdee = new Float64Array(1);
+      const enough = call(
+        "tl_formula_tdee",
+        ...numbers({ weight_kg, height_cm, age, activity }),
+        ...wholes({ formula }),
         tdee,
       );
-      accept("tl_formula_tdee", answer);
-      return answer === NOT_ENOUGH ? null : doubles(tdee, 1)[0];
+      return enough ? tdee[0] : null;
     },
 
     tl_follow({ weight_kg, kcal, guess, ...given }) {
-      const settings = Object.fromEntries(
-        SETTINGS.map((name, i) => [
-          name,
-          given[name] === undefined ? usual[i] : given[name],
-        ]),
+      const settings = SETTINGS.map((name, i) =>
+        given[name] === undefined ? usual[i] : number(name, given[name]),
       );
-      needNumbers("tl_follow", { guess, ...settings });
       const days = weight_kg.length;
-      needLength("tl_follow", days, { kcal });
-      const [weightsAt, kcalAt, settingsAt, offsetAt, countAt, foundAt] = layOut(
-        ...doublesFrom("tl_follow", { weight_kg, kcal }),
-        Float64Array.from(Object.values(settings)),
-        new Int32Array(1),
-        new Int32Array(1),
-        new Float64Array(8 * days),
-      );
-      const answer = c.tl_follow(
-        weightsAt,
-        kcalAt,
-        days,
-        guess,
-        settingsAt,
-        offsetAt,
-        countAt,
-        foundAt,
-      );
-      accept("tl_follow", answer);
+      const offset = new Int32Array(1);
+      const count = new Int32Array(1);
       // tl_day in C is 7 doubles, then set_aside, which is padded to 8 bytes.
-      const count = integers(countAt, 1)[0];
-      const each = Array.from({ length: count }, (_, n) => n);
-      const fields = doubles(foundAt, 8 * count);
-      const column = (field: number) => each.map((n) => fields[8 * n + field]);
-      const aside = integers(foundAt, 16 * count);
+      const found = new Float64Array(8 * days);
+      call(
+        "tl_follow",
+        ...doubles(days, { weight_kg, kcal }),
+        days,
+        ...numbers({ guess }),
+        Float64Array.from(settings),
+        offset,
+        count,
+        found,
+      );
+      const each = Array.from({ length: count[0] }, (_, n) => n);
+      const column = (field: number) => each.map((n) => found[8 * n + field]);
+      const aside = new Int32Array(found.buffer);
       return {
-        offset: integers(offsetAt, 1)[0],
+        offset: offset[0],
         trend_kg: column(0),
         tdee: column(1),
         tdee_sd: column(2),
@@ -439,160 +351,96 @@ export async function load(wasm: WebAssembly.Module): Promise<TrendlineCore> {
     },
 
     tl_split({ kcal, extra }) {
-      needWhole("tl_split", { kcal });
-      needLength("tl_split", 7, { extra });
-      const [extraAt, daysAt] = layOut(
-        ...doublesFrom("tl_split", { extra }),
-        new Int32Array(7),
-      );
-      accept("tl_split", c.tl_split(kcal, extraAt, daysAt));
-      return integers(daysAt, 7);
+      const days = new Int32Array(7);
+      call("tl_split", ...wholes({ kcal }), ...doubles(7, { extra }), days);
+      return [...days];
     },
 
     tl_week_due({ today, has_tdee, phase, rate, calorie_floor, extra, saved }) {
-      needNumbers("tl_week_due", { rate, calorie_floor });
-      needWhole("tl_week_due", { today, phase });
-      needLength("tl_week_due", 7, { extra });
-      // tl_saved_week in C is 2 doubles, then 11 ints, padded to 8 bytes.
-      const week = new Float64Array(8);
-      if (saved) {
-        const { start, since, kcal, days, phase, rate, floor } = saved;
-        needNumbers("tl_week_due", { rate, floor });
-        needWhole("tl_week_due", { start, since, kcal, phase });
-        needLength("tl_week_due", 7, { days });
-        week.set([rate, floor]);
-        const ints = new Int32Array(week.buffer);
-        ints.set(
-          [start, since, kcal, phase, ...intsFrom("tl_week_due", { days })[0]],
-          4,
-        );
-      }
-      const [extraAt, savedAt, dueAt, startAt] = layOut(
-        ...doublesFrom("tl_week_due", { extra }),
-        week,
-        new Int32Array(1),
-        new Int32Array(1),
-      );
-      const answer = c.tl_week_due(
-        today,
+      const due = new Int32Array(1);
+      const start = new Int32Array(1);
+      call(
+        "tl_week_due",
+        ...wholes({ today }),
         Number(has_tdee),
-        phase,
-        rate,
-        calorie_floor,
-        extraAt,
-        saved ? savedAt : 0,
-        dueAt,
-        startAt,
+        ...wholes({ phase }),
+        ...numbers({ rate, calorie_floor }),
+        ...doubles(7, { extra }),
+        saved ? savedWeek(saved) : null,
+        due,
+        start,
       );
-      accept("tl_week_due", answer);
-      return integers(dueAt, 1)[0] ? integers(startAt, 1)[0] : null;
+      return due[0] ? start[0] : null;
     },
 
     tl_plan_week(given) {
       const { first_day, tdee, today, start, phase, rate, calorie_floor } = given;
       const { trend_kg, food_water_kg, kcal, extra } = given;
       const { given_start, given_kcal, given_phase, replaces } = given;
-      needNumbers("tl_plan_week", { tdee, rate, calorie_floor });
-      needWhole("tl_plan_week", { first_day, today, start, phase });
-      needLength("tl_plan_week", kcal.length, { trend_kg, food_water_kg });
-      needLength("tl_plan_week", 7, { extra });
-      needLength("tl_plan_week", given_start.length, { given_kcal, given_phase });
-      const [
-        trendAt,
-        waterAt,
-        kcalAt,
-        extraAt,
-        startsAt,
-        kcalsAt,
-        phasesAt,
-        oldAt,
-        planAt,
-      ] = layOut(
-        ...doublesFrom("tl_plan_week", { trend_kg, food_water_kg, kcal, extra }),
-        ...intsFrom("tl_plan_week", { given_start, given_kcal, given_phase, replaces }),
-        new Int32Array(10),
-      );
-      const answer = c.tl_plan_week(
-        first_day,
-        trendAt,
-        waterAt,
-        kcalAt,
+      const plan = new Int32Array(10);
+      call(
+        "tl_plan_week",
+        ...wholes({ first_day }),
+        ...doubles(kcal.length, { trend_kg, food_water_kg, kcal }),
         kcal.length,
-        tdee,
-        today,
-        start,
-        phase,
-        rate,
-        calorie_floor,
-        extraAt,
-        startsAt,
-        kcalsAt,
-        phasesAt,
+        ...numbers({ tdee }),
+        ...wholes({ today, start, phase }),
+        ...numbers({ rate, calorie_floor }),
+        ...doubles(7, { extra }),
+        ...ints(given_start.length, { given_start, given_kcal, given_phase }),
         given_start.length,
-        oldAt,
+        ...ints(replaces.length, { replaces }),
         replaces.length,
-        planAt,
+        plan,
       );
-      accept("tl_plan_week", answer);
-      const [target, limit, without, ...days] = integers(planAt, 10);
+      const [target, limit, without, ...days] = plan;
       return { target, limit: limit as Limit, without, days };
     },
 
     tl_weeks_cutting(given) {
       const { first_weigh_in, today } = given;
       const { break_first, break_last, given_start, given_phase } = given;
-      needWhole("tl_weeks_cutting", { first_weigh_in, today });
-      needLength("tl_weeks_cutting", break_first.length, { break_last });
-      needLength("tl_weeks_cutting", given_start.length, { given_phase });
-      const [firstsAt, lastsAt, startsAt, phasesAt, weeksAt] = layOut(
-        ...intsFrom("tl_weeks_cutting", {
-          break_first,
-          break_last,
-          given_start,
-          given_phase,
-        }),
-        new Int32Array(1),
-      );
-      const answer = c.tl_weeks_cutting(
-        first_weigh_in,
-        firstsAt,
-        lastsAt,
+      const weeks = new Int32Array(1);
+      call(
+        "tl_weeks_cutting",
+        ...wholes({ first_weigh_in }),
+        ...ints(break_first.length, { break_first, break_last }),
         break_first.length,
-        startsAt,
-        phasesAt,
+        ...ints(given_start.length, { given_start, given_phase }),
         given_start.length,
-        today,
-        weeksAt,
+        ...wholes({ today }),
+        weeks,
       );
-      accept("tl_weeks_cutting", answer);
-      return integers(weeksAt, 1)[0];
+      return weeks[0];
     },
 
     tl_eats_more_unlogged(given) {
       const { first_day, start, since } = given;
       const { unlogged_kcal, kcal, given_start, given_since } = given;
-      needWhole("tl_eats_more_unlogged", { first_day, start, since });
-      needLength("tl_eats_more_unlogged", kcal.length, { unlogged_kcal });
-      needLength("tl_eats_more_unlogged", given_start.length, { given_since });
-      const [unloggedAt, kcalAt, startsAt, sincesAt, mentionAt] = layOut(
-        ...doublesFrom("tl_eats_more_unlogged", { unlogged_kcal, kcal }),
-        ...intsFrom("tl_eats_more_unlogged", { given_start, given_since }),
-        new Int32Array(1),
-      );
-      const answer = c.tl_eats_more_unlogged(
-        first_day,
-        unloggedAt,
-        kcalAt,
+      const mention = new Int32Array(1);
+      call(
+        "tl_eats_more_unlogged",
+        ...wholes({ first_day }),
+        ...doubles(kcal.length, { unlogged_kcal, kcal }),
         kcal.length,
-        startsAt,
-        sincesAt,
+        ...ints(given_start.length, { given_start, given_since }),
         given_start.length,
-        start,
-        since,
-        mentionAt,
+        ...wholes({ start, since }),
+        mention,
       );
-      accept("tl_eats_more_unlogged", answer);
-      return integers(mentionAt, 1)[0] === 1;
+      return mention[0] === 1;
     },
   };
+}
+
+/** tl_saved_week in C, which is 2 doubles, then 11 ints, padded to 8 bytes. */
+function savedWeek({ start, since, kcal, phase, days, rate, floor }: SavedWeek) {
+  const week = new Float64Array(8);
+  week.set(numbers({ rate, floor }));
+  const [whole] = ints(7, { days });
+  new Int32Array(week.buffer).set(
+    [...wholes({ start, since, kcal, phase }), ...whole],
+    4,
+  );
+  return week;
 }
