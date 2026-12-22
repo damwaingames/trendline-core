@@ -8,4 +8,6 @@ mkdir -p dist
     -ffp-contract=off -nostartfiles -Wl,--no-entry -Wl,--strip-all \
     -Wl,--export=__heap_base -Wl,--export=tl_usual_settings \
     -Wl,--export=tl_formula_tdee -Wl,--export=tl_follow \
+    -Wl,--export=tl_split -Wl,--export=tl_week_due -Wl,--export=tl_plan_week \
+    -Wl,--export=tl_weeks_cutting -Wl,--export=tl_eats_more_unlogged \
     c/*.c -o dist/trendline_core.wasm
