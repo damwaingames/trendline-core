@@ -199,6 +199,9 @@ def tl_lean_mass(
     under 100, but "lean_share" is from 0 to 1. NaN is a missing end of a
     reading's range, or a reading from no scale. NaN never matches, so a scale with no
     name needs a number too. Bad input raises a ValueError.
+
+    The newest DEXA or estimate is used even if it's after today, which only limits the
+    scale's average. Leave out any reading you don't want used.
     """
 
 def tl_goals(

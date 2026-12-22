@@ -274,6 +274,9 @@ export interface TrendlineCore {
    * Lean mass now, from the newest DEXA or estimate by eye, or else the scale's average.
    * null without any of those. trend_kg is from tl_follow. Percentages are above 0 and
    * under 100, but lean_share is from 0 to 1.
+   *
+   * The newest DEXA or estimate is used even if it's after today, which only limits the
+   * scale's average. Leave out any reading you don't want used.
    */
   tl_lean_mass(given: LeanMassInputs): LeanMass | null;
 

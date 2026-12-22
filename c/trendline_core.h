@@ -244,6 +244,9 @@ struct tl_lean {
    and use_scale is 1, it's from the average of their scale's readings over the 7 days
    up to today. There isn't enough to go on without any of those.
 
+   The newest DEXA or estimate is used even if it's after today, which only limits the
+   scale's average. Leave out any reading you don't want used.
+
    trend_kg is from tl_follow. It starts on first_day, and there has to be at least one
    day. lean_loss is the least and the most of any weight lost or gained that's assumed
    to be lean, as a %. Days are as they are for tl_week_due.
