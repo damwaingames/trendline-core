@@ -46,7 +46,7 @@ core.tl_formula_tdee({
 
 [`tests/cases.txt`](tests/cases.txt) has made-up inputs for all ten functions, with trendline's answers. Python and JavaScript both have to match them, including which inputs are refused. Each test run lists the functions that aren't written yet.
 
-The file is an unchanged copy from trendline-tui at commit [`b632f79`](https://github.com/damwaingames/trendline-tui/blob/b632f79b579c95d5203dacbc27af8bfc0dfb385a/tests/cases.txt). Don't edit it here. If it changes there, copy it again and update the commit.
+The file is an unchanged copy from trendline-tui at commit [`9d468f2`](https://github.com/damwaingames/trendline-tui/blob/9d468f2bbb612d319ed9dac835689a6759ca3529/tests/cases.txt). Don't edit it here. If it changes there, copy it again and update the commit.
 
 ## Work on the code
 
