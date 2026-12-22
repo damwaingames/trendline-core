@@ -2,11 +2,18 @@
 
 The calculations behind [trendline](https://github.com/damwaingames/trendline-tui): trend weight, TDEE (the calories you burn in a day) and weekly calorie and macro targets. They're in C, so that apps in different languages give the same answers. It works from Python 3.15 or later, and from JavaScript through WebAssembly.
 
-There's no release yet.
+## Install it
+
+```sh
+pip install trendline-core
+npm install trendline-core
+```
+
+There are Python wheels for Linux and macOS on x86-64 and ARM, and for Windows on x86-64. Anywhere else, installing it needs a C compiler.
 
 ## Use it
 
-Functions and constants have the same names in every language. [`c/trendline_core.h`](c/trendline_core.h) says what each one takes. NaN is anything that's missing.
+Functions and constants have the same names in every language. [`c/trendline_core.h`](https://github.com/damwaingames/trendline-core/blob/main/c/trendline_core.h) says what each one takes. NaN is anything that's missing.
 
 | | Python | JavaScript | C |
 | --- | --- | --- | --- |
@@ -56,7 +63,7 @@ days.trend_kg.at(-1); // 79.78, to 2 decimals
 
 ## Test cases
 
-[`tests/cases.txt`](tests/cases.txt) has made-up inputs for all ten functions, with trendline's answers. Python and JavaScript both have to match them, including which inputs are refused.
+[`tests/cases.txt`](https://github.com/damwaingames/trendline-core/blob/main/tests/cases.txt) has made-up inputs for all ten functions, with trendline's answers. Python and JavaScript both have to match them, including which inputs are refused.
 
 The file is an unchanged copy from trendline-tui at commit [`9d468f2`](https://github.com/damwaingames/trendline-tui/blob/9d468f2bbb612d319ed9dac835689a6759ca3529/tests/cases.txt). Don't edit it here. If it changes there, copy it again and update the commit.
 
@@ -88,8 +95,8 @@ tests/run_sanitized.sh
 fuzz/run.sh
 ```
 
-GitHub Actions runs all of this on every push, and builds and tests a wheel on each platform.
+GitHub Actions runs all of this on every push, builds a wheel for each platform and tests all but the Apple silicon one. The Apple silicon workflow tests that, and has to be started by hand.
 
 ## Licence
 
-[AGPL-3.0](LICENSE)
+[AGPL-3.0](https://github.com/damwaingames/trendline-core/blob/main/LICENSE)
