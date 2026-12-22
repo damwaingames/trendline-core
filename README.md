@@ -2,7 +2,7 @@
 
 The calculations behind [trendline](https://github.com/damwaingames/trendline-tui): trend weight, TDEE (the calories you burn in a day) and weekly calorie and macro targets. They're in C, so that apps in different languages give the same answers. It works from Python 3.15 or later, and from JavaScript through WebAssembly.
 
-There's no release yet. Only `tl_formula_tdee` is written so far, out of ten functions.
+There's no release yet. Only `tl_formula_tdee` and `tl_follow` are written so far, out of ten functions.
 
 ## Use it
 
@@ -12,15 +12,20 @@ Functions and constants have the same names in every language. [`c/trendline_cor
 | --- | --- | --- | --- |
 | There isn't enough to go on | `None` | `null` | `TL_NOT_ENOUGH` |
 | Bad input, such as a weight of 0 | `ValueError` | `RangeError` | `TL_REFUSED` |
+| Something that isn't a number, such as `null` | `TypeError` | `TypeError` | |
 
 ### Python
 
 ```python
-from trendline_core import TL_FORMULA_MIDWAY, tl_formula_tdee
+from trendline_core import TL_FORMULA_MIDWAY, tl_follow, tl_formula_tdee
 
 tl_formula_tdee(
     weight_kg=70, height_cm=170, age=40, activity=1.5, formula=TL_FORMULA_MIDWAY
 )  # 2226.75
+
+nan = float("nan")
+days = tl_follow(weight_kg=[80, nan, 79.6], kcal=[2100, 2000, nan], guess=2226.75)
+days["trend_kg"][-1], days["tdee"][-1]  # 79.78 kg and 2247.57 kcal, to 2 decimals
 ```
 
 ### JavaScript
@@ -40,6 +45,13 @@ core.tl_formula_tdee({
   activity: 1.5,
   formula: TL_FORMULA_MIDWAY,
 }); // 2226.75
+
+const days = core.tl_follow({
+  weight_kg: [80, NaN, 79.6],
+  kcal: [2100, 2000, NaN],
+  guess: 2226.75,
+});
+days.trend_kg.at(-1); // 79.78, to 2 decimals
 ```
 
 ## Test cases

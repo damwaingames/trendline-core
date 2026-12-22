@@ -13,6 +13,15 @@ const ANSWERS = {
     const tdee = core.tl_formula_tdee(Object.fromEntries(single));
     return tdee === null ? null : { tdee: [tdee] };
   },
+  tl_follow({ weight_kg, kcal, ...rest }) {
+    const single = Object.entries(rest).map(([name, [n]]) => [name, n]);
+    const found = core.tl_follow({ weight_kg, kcal, ...Object.fromEntries(single) });
+    return {
+      ...found,
+      offset: [found.offset],
+      set_aside: found.set_aside.map(Number),
+    };
+  },
 };
 
 function readCase(block) {
