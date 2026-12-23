@@ -290,7 +290,7 @@ def tl_lean_mass(given: Inputs) -> Numbers | None:
         BodyFat(
             date=on(day),
             method=METHODS[whole(method) - 1],
-            device=str(device) if known(device) else "",
+            device="" if math.isnan(device) else str(device),
             low=known(low),
             high=known(high),
         )

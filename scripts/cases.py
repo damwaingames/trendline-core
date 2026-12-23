@@ -25,8 +25,8 @@ from answers import ANSWERS, NAN, TODAY, Inputs, Numbers, tl_follow
 from trendline.model import KCAL_PER_KG, Settings
 
 ABOUT = """\
-# Made-up inputs, and trendline's answers. Nobody real is in here.
-# scripts/cases.py in trendline writes this, so don't edit it.
+# Made-up inputs, and the answers trendline 0.5.1 gives. Nobody real is in here.
+# scripts/cases.py writes this, so don't edit it.
 #
 # A case starts with its function and who it's about, and ends with a blank line.
 # Every other line is a name and its numbers, with one space before each number. A name
@@ -433,6 +433,8 @@ def lean_cases() -> list[str]:
             | {"reading_scale": [1] * 4},
             "scale-turned-off": scales | {"use_scale": [0]},
             "scale-with-no-readings": scales | {"scale": [3]},
+            "scale-numbered-0-and-another": scales
+            | {"scale": [0], "reading_scale": [0, 0, 0, 2]},
             "no-readings": none,
         },
         refused={
@@ -956,7 +958,9 @@ def main(path: Path, check: bool = False) -> None:
     for number, (line, saved) in enumerate(lines, 1):
         words = zip_longest(line.split(" "), saved.split(" "), fillvalue="")
         if not all(matches(*pair) for pair in words):
-            typer.echo(f"{path} is out of date. Line {number} is:\n{saved}\nnot:\n{line}")
+            typer.echo(
+                f"{path} is out of date. Line {number} is:\n{saved}\nIt should be:\n{line}"
+            )
             raise typer.Exit(1)
 
 

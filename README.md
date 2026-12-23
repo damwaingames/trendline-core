@@ -65,7 +65,15 @@ days.trend_kg.at(-1); // 79.78, to 2 decimals
 
 [`tests/cases.txt`](https://github.com/damwaingames/trendline-core/blob/main/tests/cases.txt) has made-up inputs for all ten functions, with trendline's answers. Python and JavaScript both have to match them, including which inputs are refused.
 
-The file is an unchanged copy from trendline-tui at commit [`9d468f2`](https://github.com/damwaingames/trendline-tui/blob/9d468f2bbb612d319ed9dac835689a6759ca3529/tests/cases.txt). Don't edit it here. If it changes there, copy it again and update the commit.
+The answers come from trendline 0.5.1, at commit [`dc7a5f3`](https://github.com/damwaingames/trendline-tui/tree/dc7a5f3d080b1e0b2305dd7b7ea01211e50e2201). It's the last version with its own calculations. Later ones use this library, so they'd only check it against itself.
+
+Don't edit the file. Change `scripts/cases.py`, then write it again:
+
+```sh
+uv run --locked --script scripts/cases.py tests/cases.txt
+```
+
+uv installs trendline for that script alone, without this library. A hook checks that the file is up to date.
 
 ## Work on the code
 
