@@ -122,3 +122,20 @@ def test_case(function, given, answer, outputs):
             name: pytest.approx(numbers, rel=1e-9, abs=1e-9, nan_ok=True)
             for name, numbers in outputs.items()
         }
+
+
+def test_every_code_appears():
+    """And every function refuses something."""
+    every = [case.values for case in cases()]
+
+    def seen(name):
+        lists = [(given | outputs).get(name, []) for _, given, _, outputs in every]
+        return {code for codes in lists for code in codes}
+
+    assert seen("limit") == {0, 1, 2, 3, 4}
+    assert seen("phase") == seen("formula") == {0, 1, 2, 3}
+    assert seen("used_method") == {1, 2, 3}
+    assert seen("set_aside") == seen("due") == seen("mention") == {0, 1}
+    assert {function for function, _, answer, _ in every if answer == -1} == set(
+        ANSWERS
+    )

@@ -1,5 +1,5 @@
-# Made-up inputs, and trendline's answers. Nobody real is in here.
-# scripts/cases.py in trendline writes this, so don't edit it.
+# Made-up inputs, and the answers trendline 0.5.1 gives. Nobody real is in here.
+# scripts/cases.py writes this, so don't edit it.
 #
 # A case starts with its function and who it's about, and ends with a blank line.
 # Every other line is a name and its numbers, with one space before each number. A name
@@ -3530,6 +3530,27 @@ reading_scale 1 1 1 2
 reading_low 40 31.2 30.1 20
 reading_high 40 31.2 30.1 20
 answer 0
+
+case tl_lean_mass scale-numbered-0-and-another
+first_day 20456
+trend_kg 100 95 90
+today 20458
+lean_loss 20 25
+use_scale 1
+scale 0
+reading_day 20451 20452 20458 20458
+reading_method 3 3 3 3
+reading_scale 0 0 0 2
+reading_low 40 31.2 30.1 20
+reading_high 40 31.2 30.1 20
+answer 1
+lean_kg 62.415 62.415 62.415 62.415
+lean_share 0.2 0.25 0.2 0.25
+range_kg 62.415 62.415
+middle_kg 62.415
+used_day 20458
+used_method 3
+used_range 30.65 30.65
 
 case tl_lean_mass no-readings
 first_day 20456
