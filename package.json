@@ -1,6 +1,6 @@
 {
   "name": "trendline-core",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Trend weight, TDEE and weekly targets, worked out in C",
   "keywords": [
     "calories",
