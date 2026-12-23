@@ -56,6 +56,25 @@ types_or = ["python", "pyi"]
 pass_filenames = false
 priority = "check"
 
+# The scripts have trendline, but not this library.
+[[repos.hooks]]
+id = "ty-scripts"
+name = "ty for scripts"
+entry = "bash -c 'uv sync -q --locked --script scripts/cases.py && uv run ty check --python $(uv python find --script scripts/cases.py) --extra-search-path scripts scripts'"
+language = "system"
+files = { glob = "scripts/*" }
+pass_filenames = false
+priority = "check"
+
+[[repos.hooks]]
+id = "cases"
+name = "cases.txt is up to date"
+entry = "uv run --locked --script scripts/cases.py --check tests/cases.txt"
+language = "system"
+files = { glob = ["scripts/*", "tests/cases.txt"] }
+pass_filenames = false
+priority = "check"
+
 [[repos.hooks]]
 id = "pytest"
 name = "pytest"
