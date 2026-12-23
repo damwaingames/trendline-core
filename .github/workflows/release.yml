@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the tag matches both version numbers
+        run: |
+          python=$(yq -oy .project.version pyproject.toml)
+          npm=$(jq -r .version package.json)
+          echo "The tag is $GITHUB_REF_NAME, Python's version is $python and npm's is $npm."
+          [ "$GITHUB_REF_NAME" = "v$python" ] && [ "$GITHUB_REF_NAME" = "v$npm" ]
+
+  checks:
+    uses: ./.github/workflows/checks.yml
+    permissions:
+      contents: read
+
+  # The pypi environment holds this until it's approved.
+  pypi:
+    needs: [version, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/trendline-core/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: python-*
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  attach-npm-package:
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm
+      - run: gh release upload "$GITHUB_REF_NAME" trendline-core-*.tgz
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  # npm only trusts a workflow for a package that's already there, so the first version
+  # is uploaded by hand. To use this for a later one, add release.yml as a trusted
+  # publisher on npm and set the repository variable NPM_TRUSTED_PUBLISHING to true. npm
+  # drops a new trusted publisher that isn't used within 2 days, so do it just before the
+  # release. The package is staged, so it isn't public until it's approved on npm.
+  npm:
+    if: vars.NPM_TRUSTED_PUBLISHING == 'true'
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm
+      - run: npm stage publish ./trendline-core-*.tgz

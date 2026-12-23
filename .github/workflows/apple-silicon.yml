@@ -1,0 +1,15 @@
+name: Apple silicon
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Builds the wheel, checks it only uses the stable ABI, and tests it.
+      - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0

@@ -7,4 +7,6 @@ __pycache__/
 *.so
 build/
 dist/
+wheelhouse/
+*.tgz
 node_modules/

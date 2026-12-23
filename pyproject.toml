@@ -6,8 +6,21 @@ readme = "README.md"
 requires-python = ">=3.15"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
-# PyPI refuses anything with this.
-classifiers = ["Private :: Do Not Upload"]
+keywords = ["calories", "macros", "tdee", "weight"]
+classifiers = [
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/damwaingames/trendline-core"
+Issues = "https://github.com/damwaingames/trendline-core/issues"
+Releases = "https://github.com/damwaingames/trendline-core/releases"
 
 [dependency-groups]
 dev = ["prek", "pytest", "ruff", "ty"]

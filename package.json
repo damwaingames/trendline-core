@@ -2,11 +2,25 @@
   "name": "trendline-core",
   "version": "0.1.0",
   "description": "Trend weight, TDEE and weekly targets, worked out in C",
+  "keywords": [
+    "calories",
+    "macros",
+    "tdee",
+    "wasm",
+    "weight"
+  ],
   "license": "AGPL-3.0-only",
-  "private": true,
+  "homepage": "https://github.com/damwaingames/trendline-core#readme",
+  "bugs": "https://github.com/damwaingames/trendline-core/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/damwaingames/trendline-core.git"
+  },
   "type": "module",
   "files": [
-    "dist"
+    "dist/index.d.ts",
+    "dist/index.js",
+    "dist/trendline_core.wasm"
   ],
   "exports": {
     ".": {
